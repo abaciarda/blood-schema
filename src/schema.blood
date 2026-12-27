@@ -1,0 +1,61 @@
+namespace schema
+
+pub fn version() -> str {
+    "0.1.0"
+}
+
+pub fn string() -> StringSchema {
+    StringSchema {}
+}
+
+pub fn int() -> IntSchema {
+    IntSchema {}
+}
+
+pub fn float() -> FloatSchema {
+    FloatSchema {}
+}
+
+pub fn bool() -> BoolSchema {
+    BoolSchema {}
+}
+
+pub fn array<S: IntoSchema>(move item: S) -> ArraySchema {
+    ArraySchema { item: Box.new(item.into_schema()) }
+}
+
+pub fn object() -> ObjectSchema {
+    ObjectSchema {}
+}
+
+pub fn validate<S: IntoSchema>(move s: S, raw: str) -> ValidationResult {
+    validate_json(s.into_schema(), raw)
+}
+
+pub fn Schema.validate(s: Schema, raw: str) -> ValidationResult {
+    validate_json(s, raw)
+}
+
+pub fn StringSchema.validate(s: StringSchema, raw: str) -> ValidationResult {
+    validate_json(s.clone().into_schema(), raw)
+}
+
+pub fn IntSchema.validate(s: IntSchema, raw: str) -> ValidationResult {
+    validate_json(s.clone().into_schema(), raw)
+}
+
+pub fn FloatSchema.validate(s: FloatSchema, raw: str) -> ValidationResult {
+    validate_json(s.clone().into_schema(), raw)
+}
+
+pub fn BoolSchema.validate(s: BoolSchema, raw: str) -> ValidationResult {
+    validate_json(s.clone().into_schema(), raw)
+}
+
+pub fn ArraySchema.validate(s: ArraySchema, raw: str) -> ValidationResult {
+    validate_json(s.clone().into_schema(), raw)
+}
+
+pub fn ObjectSchema.validate(s: ObjectSchema, raw: str) -> ValidationResult {
+    validate_json(s.clone().into_schema(), raw)
+}

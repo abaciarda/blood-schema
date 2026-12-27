@@ -1,0 +1,296 @@
+namespace schema
+
+test "library version is 0.1.0" {
+    assert version() == "0.1.0"
+}
+
+test "validation result success helpers" {
+    let res = ValidationResult.success()
+    assert res.is_ok()
+    assert !res.is_err()
+    assert res.error_count() == 0
+    assert res.errors_for_path("name").len() == 0
+}
+
+test "validation result collects multiple errors and filters by path" {
+    let errs: Vec<ValidationError> = []
+    errs.push(ValidationError.new("user.email", .InvalidEmail, "bad email"))
+    errs.push(ValidationError.new("user.email", .TooSmall, "too short"))
+    errs.push(ValidationError.new("user.age", .TooSmall, "must be >= 18"))
+    let res = ValidationResult.from_errors(move errs)
+    assert !res.is_ok()
+    assert res.is_err()
+    assert res.error_count() == 3
+    let email_errs = res.errors_for_path("user.email")
+    assert email_errs.len() == 2
+    assert email_errs[0].code == .InvalidEmail
+    assert email_errs[1].code == .TooSmall
+    let age_errs = res.errors_for_path("user.age")
+    assert age_errs.len() == 1
+    assert age_errs[0].message == "must be >= 18"
+}
+
+test "validation result encodes to json" {
+    let errs: Vec<ValidationError> = []
+    errs.push(ValidationError.new("name", .Required, "Field is required"))
+    let res = ValidationResult.from_errors(move errs)
+    let encoded = res.to_json()
+    assert encoded.contains("\"ok\":false")
+    assert encoded.contains("\"path\":\"name\"")
+    assert encoded.contains("\"code\":\"Required\"")
+    assert encoded.contains("\"message\":\"Field is required\"")
+}
+
+test "path join helpers format dot and bracket notation" {
+    assert join_field_path("", "name") == "name"
+    assert join_field_path("user", "name") == "user.name"
+    assert join_field_path("user.address", "city") == "user.address.city"
+    assert join_index_path("", 0) == "[0]"
+    assert join_index_path("tags", 2) == "tags[2]"
+    assert join_field_path(join_index_path("users", 1), "email") == "users[1].email"
+}
+
+test "char_count counts UTF-8 characters rather than bytes" {
+    assert char_count("") == 0
+    assert char_count("abc") == 3
+    assert char_count("café") == 4
+    assert char_count("日本語") == 3
+    assert char_count("résumé") == 6
+}
+
+test "email validator accepts valid and rejects invalid emails" {
+    assert is_valid_email("alice@example.com")
+    assert is_valid_email("alice.smith@sub.domain.org")
+    assert !is_valid_email("")
+    assert !is_valid_email("plainaddress")
+    assert !is_valid_email("@example.com")
+    assert !is_valid_email("alice@")
+    assert !is_valid_email("alice@domain")
+    assert !is_valid_email("alice@domain.c")
+    assert !is_valid_email("alice..smith@example.com")
+    assert !is_valid_email("alice@example..com")
+    assert !is_valid_email("alice @example.com")
+    assert !is_valid_email("a@b@c.com")
+}
+
+test "string rules collect multiple failures including custom message" {
+    let errs: Vec<ValidationError> = []
+    check_string_rules(
+        "ab",
+        .Some(U64Bound { limit: 5, message: .Some("must be at least 5 chars") }),
+        .None,
+        EmailRule { enabled: true, message: .Some("invalid email address") },
+        "user.email",
+        mut errs,
+    )
+    assert errs.len() == 2
+    assert errs[0].code == .TooSmall
+    assert errs[0].message == "must be at least 5 chars"
+    assert errs[1].code == .InvalidEmail
+    assert errs[1].message == "invalid email address"
+}
+
+test "int and float rules validate inclusive bounds" {
+    let errs: Vec<ValidationError> = []
+    check_int_rules(15, .Some(I64Bound { limit: 18 }), .Some(I64Bound { limit: 65 }), "age", mut errs)
+    assert errs.len() == 1
+    assert errs[0].code == .TooSmall
+
+    let ok_errs: Vec<ValidationError> = []
+    check_int_rules(18, .Some(I64Bound { limit: 18 }), .Some(I64Bound { limit: 65 }), "age", mut ok_errs)
+    assert ok_errs.len() == 0
+
+    let f_errs: Vec<ValidationError> = []
+    check_float_rules(1.5, .Some(F64Bound { limit: 0.0 }), .Some(F64Bound { limit: 1.0 }), "ratio", mut f_errs)
+    assert f_errs.len() == 1
+    assert f_errs[0].code == .TooBig
+}
+
+test "primitive builders chain fluently" {
+    let s = (StringSchema {}).min(3).max_msg(20, "too long").email().optional().nullable()
+    assert s.is_optional
+    assert s.is_nullable
+    assert s.email_rule.enabled
+    assert s.min_len is .Some(_)
+    assert s.max_len is .Some(_)
+
+    let i = (IntSchema {}).min(-10).max(100).optional()
+    assert i.is_optional
+    assert !i.is_nullable
+
+    let f = (FloatSchema {}).min(0.0).max(1.0).nullable()
+    assert f.is_nullable
+
+    let b = (BoolSchema {}).optional().nullable().type_msg("must be boolean")
+    assert b.is_optional
+    assert b.is_nullable
+    assert b.type_message is .Some(_)
+}
+
+test "validate primitives from raw json" {
+    assert string().min(3).max(10).validate("\"hello\"").is_ok()
+    assert string().min(3).validate("\"ab\"").error_count() == 1
+    assert string().email().validate("\"alice@example.com\"").is_ok()
+    assert string().email().validate("\"not-an-email\"").errors[0].code == .InvalidEmail
+
+    assert int().min(0).max(100).validate("42").is_ok()
+    assert int().validate("3.14").errors[0].code == .InvalidType
+    assert int().validate("\"42\"").errors[0].code == .InvalidType
+
+    assert float().min(0.0).max(1.0).validate("0.5").is_ok()
+    assert float().validate("42").is_ok()
+    assert float().min(1.0).validate("0.5").errors[0].code == .TooSmall
+
+    assert bool().validate("true").is_ok()
+    assert bool().validate("false").is_ok()
+    assert bool().validate("1").errors[0].code == .InvalidType
+}
+
+test "malformed json returns InvalidJson error" {
+    let res = object().validate("{invalid")
+    assert res.is_err()
+    assert res.error_count() == 1
+    assert res.errors[0].code == .InvalidJson
+}
+
+test "nested object and array accumulate all errors" {
+    let user_schema = object()
+        .field("name", string().min_msg(2, "name must be at least 2 chars"))
+        .field("email", string().email())
+        .field("age", int().min(18))
+        .field("bio", string().optional())
+        .field("nickname", string().nullable())
+        .field(
+            "tags",
+            array(string().min(2)).min(2),
+        )
+        .field(
+            "address",
+            object()
+                .field("city", string().min(2))
+                .field("zip", string().min(5)),
+        )
+
+    let bad_json = r#"{"name":"A","email":"bad","age":12,"nickname":null,"tags":["x"],"address":{"city":"L"}}"#
+    let res = user_schema.validate(bad_json)
+    assert res.is_err()
+    assert res.errors_for_path("name").len() == 1
+    assert res.errors_for_path("name")[0].message == "name must be at least 2 chars"
+    assert res.errors_for_path("email").len() == 1
+    assert res.errors_for_path("age").len() == 1
+    assert res.errors_for_path("bio").len() == 0
+    assert res.errors_for_path("nickname").len() == 0
+    assert res.errors_for_path("tags").len() == 1
+    assert res.errors_for_path("tags[0]").len() == 1
+    assert res.errors_for_path("address.city").len() == 1
+    assert res.errors_for_path("address.zip").len() == 1
+    assert res.errors_for_path("address.zip")[0].code == .Required
+    assert res.error_count() == 7
+
+    let good_json = r#"{"name":"Alice","email":"alice@example.com","age":25,"nickname":null,"tags":["blood","schema"],"address":{"city":"London","zip":"SW1A1"}}"#
+    assert user_schema.validate(good_json).is_ok()
+}
+
+test "edge cases: utf8, negative ints, exponents, empty arrays" {
+    assert string().min(3).max(3).validate("\"日本語\"").is_ok()
+    assert string().min(4).validate("\"日本語\"").errors[0].code == .TooSmall
+    assert string().min(1).validate("\"\"").errors[0].code == .TooSmall
+
+    assert int().min(-100).max(-1).validate("-42").is_ok()
+    assert int().min(0).validate("-1").errors[0].code == .TooSmall
+    assert int().validate("1e2").errors[0].code == .InvalidType
+    assert float().validate("1e2").is_ok()
+
+    let arr_schema = array(int().min(10)).min(1).max(2)
+    assert arr_schema.validate("[]").errors[0].code == .TooSmall
+    let too_many_and_bad = arr_schema.validate("[1, 2, 3]")
+    assert too_many_and_bad.error_count() == 4
+    assert too_many_and_bad.errors_for_path("")[0].code == .TooBig
+    assert too_many_and_bad.errors_for_path("[0]")[0].code == .TooSmall
+    assert too_many_and_bad.errors_for_path("[1]")[0].code == .TooSmall
+    assert too_many_and_bad.errors_for_path("[2]")[0].code == .TooSmall
+}
+
+test "deeply nested paths and optional plus nullable combinations" {
+    let deep = object().field(
+        "a",
+        object().field(
+            "b",
+            object().field(
+                "c",
+                array(object().field("d", int().min(5))),
+            ),
+        ),
+    )
+    let res = deep.validate(r#"{"a":{"b":{"c":[{"d":1},{"d":10},{"d":2}]}}}"#)
+    assert res.error_count() == 2
+    assert res.errors_for_path("a.b.c[0].d").len() == 1
+    assert res.errors_for_path("a.b.c[2].d").len() == 1
+
+    let combo = object()
+        .field("opt_null", string().optional().nullable())
+        .field("req_null", string().nullable())
+    assert combo.validate(r#"{"req_null":null}"#).is_ok()
+    assert combo.validate(r#"{"opt_null":null,"req_null":"hi"}"#).is_ok()
+    assert combo.validate(r#"{}"#).errors_for_path("req_null")[0].code == .Required
+    assert combo.validate(r#"{"opt_null":123,"req_null":null}"#).errors_for_path("opt_null")[0].code == .InvalidType
+}
+
+test "custom error messages apply to type and array rules" {
+    assert string().type_msg("must be string").validate("123").errors[0].message == "must be string"
+    assert int().type_msg("must be integer").validate("true").errors[0].message == "must be integer"
+    assert float().type_msg("must be number").validate("\"x\"").errors[0].message == "must be number"
+    assert bool().type_msg("must be boolean").validate("0").errors[0].message == "must be boolean"
+    assert string().nullable().max_msg(2, "too long").validate("\"abc\"").errors[0].message == "too long"
+    assert string().email_msg("invalid email").validate("\"abc\"").errors[0].message == "invalid email"
+    assert array(int()).min_msg(2, "at least two items").validate("[1]").errors[0].message == "at least two items"
+    assert array(int()).max_msg(1, "at most one item").validate("[1,2]").errors[0].message == "at most one item"
+    assert string().type_msg("cannot be null").validate("null").errors[0].message == "cannot be null"
+}
+
+test "validation result json roundtrip" {
+    let user_schema = object()
+        .field("name", string().min(3))
+        .field("age", int().min(18))
+    let res = user_schema.validate(r#"{"name":"A","age":10}"#)
+    let encoded = res.to_json()
+    let decoded: ValidationResult = std.json.decode(encoded)?
+    assert decoded == res
+}
+
+test "prop int bounds match inclusive interval" (seed: u64, mut t: std.Tape) {
+    let lo = t.int_span(-1000, 1000)
+    let hi = t.int_span(lo, 1000)
+    let v = t.int_span(-1500, 1500)
+    let res = int().min(lo).max(hi).validate("$v")
+    let expected_ok = v >= lo && v <= hi
+    assert res.is_ok() == expected_ok
+}
+
+test "prop string length bounds match generated ascii length" (seed: u64, mut t: std.Tape) {
+    let len = t.uint_span(0, 20)
+    let lo = t.uint_span(0, 20)
+    let hi = t.uint_span(lo, 20)
+    let buf: str = ""
+    for _ in 0..len {
+        buf.push("a")
+    }
+    let res = string().min(lo).max(hi).validate("\"$buf\"")
+    let expected_ok = len >= lo && len <= hi
+    assert res.is_ok() == expected_ok
+}
+
+test "prop array multi-error collects every invalid element" (seed: u64, mut t: std.Tape) {
+    let n = t.uint_span(1, 10)
+    let json: str = "["
+    for i in 0..n {
+        if i > 0 {
+            json.push(",")
+        }
+        json.push("-1")
+    }
+    json.push("]")
+    let res = array(int().min(0)).validate(json)
+    assert res.is_err()
+    assert res.error_count() == n
+}

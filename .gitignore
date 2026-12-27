@@ -1,0 +1,9 @@
+benchmarks/node_modules/
+.blood/
+*.exe
+*.o
+*.obj
+*.pdb
+*.lib
+.DS_Store
+Thumbs.db

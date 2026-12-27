@@ -1,0 +1,11 @@
+{
+  "name": "blood-schema-benchmarks",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "bench:zod": "node zod_bench.mjs"
+  },
+  "dependencies": {
+    "zod": "^3.24.0"
+  }
+}

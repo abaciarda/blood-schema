@@ -1,0 +1,84 @@
+namespace schema
+
+@derive(Copy, Eq, Show, std.Json)
+pub enum ErrorCode {
+    InvalidJson,
+    InvalidType,
+    Required,
+    TooSmall,
+    TooBig,
+    InvalidEmail,
+    Custom,
+}
+
+@derive(Eq, Show, std.Json)
+pub struct ValidationError {
+    pub path: str,
+    pub code: ErrorCode,
+    pub message: str,
+}
+
+pub fn ValidationError.new(path: str, code: ErrorCode, message: str) -> ValidationError {
+    ValidationError {
+        path: path.clone(),
+        code,
+        message: message.clone(),
+    }
+}
+
+@derive(Eq, Show, std.Json)
+pub struct ValidationResult {
+    pub ok: bool,
+    pub errors: Vec<ValidationError>,
+}
+
+pub fn ValidationResult.success() -> ValidationResult {
+    ValidationResult { ok: true, errors: [] }
+}
+
+pub fn ValidationResult.from_errors(move errors: Vec<ValidationError>) -> ValidationResult {
+    let ok = errors.len() == 0
+    ValidationResult { ok, errors }
+}
+
+pub fn ValidationResult.is_ok(r: ValidationResult) -> bool {
+    r.ok
+}
+
+pub fn ValidationResult.is_err(r: ValidationResult) -> bool {
+    !r.ok
+}
+
+pub fn ValidationResult.error_count(r: ValidationResult) -> u64 {
+    r.errors.len()
+}
+
+pub fn ValidationResult.errors_for_path(r: ValidationResult, path: str) -> Vec<ValidationError> {
+    let out: Vec<ValidationError> = []
+    for err in r.errors {
+        if err.path == path {
+            out.push(err.clone())
+        }
+    }
+    out
+}
+
+pub fn ValidationResult.to_json(r: ValidationResult) -> str {
+    std.json.encode(r)
+}
+
+pub fn join_field_path(base: str, field: str) -> str {
+    if base.is_empty() {
+        field.clone()
+    } else {
+        "$base.$field"
+    }
+}
+
+pub fn join_index_path(base: str, index: u64) -> str {
+    if base.is_empty() {
+        "[$index]"
+    } else {
+        "${base}[$index]"
+    }
+}

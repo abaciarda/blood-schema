@@ -1,0 +1,161 @@
+namespace schema
+
+pub struct U64Bound {
+    pub limit: u64,
+    pub message: Option<str> = .None,
+}
+
+pub struct I64Bound {
+    pub limit: i64,
+    pub message: Option<str> = .None,
+}
+
+pub struct F64Bound {
+    pub limit: f64,
+    pub message: Option<str> = .None,
+}
+
+pub struct EmailRule {
+    pub enabled: bool = false,
+    pub message: Option<str> = .None,
+}
+
+pub fn resolve_message(custom: Option<str>, fallback: str) -> str {
+    if custom is .Some(msg) {
+        msg.clone()
+    } else {
+        fallback.clone()
+    }
+}
+
+pub fn char_count(s: str) -> u64 {
+    let count: u64 = 0
+    for _ in s.chars() {
+        count += 1
+    }
+    count
+}
+
+pub fn is_valid_email(s: str) -> bool {
+    let n = s.len()
+    if n < 5 {
+        return false
+    }
+    let at_index: u64 = 0
+    let at_count: u64 = 0
+    let prev: u8 = 0
+    for i in 0..n {
+        let b = s.byte(i)
+        if b == ' ' || b == '\t' || b == '\n' || b == '\r' {
+            return false
+        }
+        if b == '@' {
+            at_count += 1
+            at_index = i
+        }
+        if b == '.' && prev == '.' {
+            return false
+        }
+        prev = b
+    }
+    if at_count != 1 || at_index == 0 || at_index + 1 >= n {
+        return false
+    }
+    if s.byte(0) == '.' || s.byte(at_index - 1) == '.' {
+        return false
+    }
+    let domain_start = at_index + 1
+    if s.byte(domain_start) == '.' || s.byte(n - 1) == '.' {
+        return false
+    }
+    let last_dot: u64 = 0
+    let has_dot = false
+    for i in domain_start..n {
+        if s.byte(i) == '.' {
+            last_dot = i
+            has_dot = true
+        }
+    }
+    if !has_dot {
+        return false
+    }
+    let tld_len = n - last_dot - 1
+    tld_len >= 2
+}
+
+pub fn check_string_rules(
+    s: str,
+    min_len: Option<U64Bound>,
+    max_len: Option<U64Bound>,
+    email: EmailRule,
+    path: str,
+    mut errors: Vec<ValidationError>,
+) {
+    let len = char_count(s)
+    if min_len is .Some(bound) {
+        if len < bound.limit {
+            let msg = resolve_message(
+                bound.message,
+                "String must be at least ${bound.limit} characters",
+            )
+            errors.push(ValidationError.new(path, .TooSmall, msg))
+        }
+    }
+    if max_len is .Some(bound) {
+        if len > bound.limit {
+            let msg = resolve_message(
+                bound.message,
+                "String must be at most ${bound.limit} characters",
+            )
+            errors.push(ValidationError.new(path, .TooBig, msg))
+        }
+    }
+    if email.enabled {
+        if !is_valid_email(s) {
+            let msg = resolve_message(email.message, "Invalid email address")
+            errors.push(ValidationError.new(path, .InvalidEmail, msg))
+        }
+    }
+}
+
+pub fn check_int_rules(
+    v: i64,
+    min_val: Option<I64Bound>,
+    max_val: Option<I64Bound>,
+    path: str,
+    mut errors: Vec<ValidationError>,
+) {
+    if min_val is .Some(bound) {
+        if v < bound.limit {
+            let msg = resolve_message(bound.message, "Integer must be at least ${bound.limit}")
+            errors.push(ValidationError.new(path, .TooSmall, msg))
+        }
+    }
+    if max_val is .Some(bound) {
+        if v > bound.limit {
+            let msg = resolve_message(bound.message, "Integer must be at most ${bound.limit}")
+            errors.push(ValidationError.new(path, .TooBig, msg))
+        }
+    }
+}
+
+pub fn check_float_rules(
+    v: f64,
+    min_val: Option<F64Bound>,
+    max_val: Option<F64Bound>,
+    path: str,
+    mut errors: Vec<ValidationError>,
+) {
+    if min_val is .Some(bound) {
+        if v < bound.limit {
+            let msg = resolve_message(bound.message, "Number must be at least ${bound.limit}")
+            errors.push(ValidationError.new(path, .TooSmall, msg))
+        }
+    }
+    if max_val is .Some(bound) {
+        if v > bound.limit {
+            let msg = resolve_message(bound.message, "Number must be at most ${bound.limit}")
+            errors.push(ValidationError.new(path, .TooBig, msg))
+        }
+    }
+}

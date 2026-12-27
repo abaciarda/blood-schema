@@ -1,0 +1,131 @@
+namespace schema
+
+pub fn validate_json(s: Schema, raw: str) -> ValidationResult {
+    let doc = try {
+        std.json.Doc.parse(raw)?
+    } catch {
+        std.json.Bad { at, field, expected, found } => {
+            let bad = std.json.Bad { at, field, expected, found }
+            let errs: Vec<ValidationError> = []
+            let raw_bytes = std.bytes.of_str(raw)
+            errs.push(ValidationError.new("", .InvalidJson, bad.format_in(raw_bytes.view_of())))
+            return ValidationResult.from_errors(move errs)
+        }
+    }
+    let errs: Vec<ValidationError> = []
+    validate_node(s, doc.root(), "", mut errs)
+    ValidationResult.from_errors(move errs)
+}
+
+priv fn is_integer_raw(raw: [u8]) -> bool {
+    for b in raw {
+        if b == '.' || b == 'e' || b == 'E' {
+            return false
+        }
+    }
+    true
+}
+
+priv fn validate_node(
+    s: Schema,
+    node: std.json.DocNode,
+    path: str,
+    mut errors: Vec<ValidationError>,
+) {
+    if node.is_null() {
+        if s.is_nullable() {
+            return
+        }
+        let msg = resolve_message(s.type_message(), "Expected non-null value, got null")
+        errors.push(ValidationError.new(path, .InvalidType, msg))
+        return
+    }
+    match s {
+        .Str(ss) => {
+            if node.as_str() is .Some(val) {
+                check_string_rules(val, ss.min_len, ss.max_len, ss.email_rule, path, mut errors)
+            } else {
+                let msg = resolve_message(ss.type_message, "Expected string")
+                errors.push(ValidationError.new(path, .InvalidType, msg))
+            }
+        }
+        .Int(is) => {
+            if node.is_number() && is_integer_raw(node.raw_bytes()) {
+                if node.as_i64() is .Some(val) {
+                    check_int_rules(val, is.min_val, is.max_val, path, mut errors)
+                    return
+                }
+            }
+            let msg = resolve_message(is.type_message, "Expected integer")
+            errors.push(ValidationError.new(path, .InvalidType, msg))
+        }
+        .Float(fs) => {
+            if node.as_f64() is .Some(val) {
+                check_float_rules(val, fs.min_val, fs.max_val, path, mut errors)
+            } else {
+                let msg = resolve_message(fs.type_message, "Expected number")
+                errors.push(ValidationError.new(path, .InvalidType, msg))
+            }
+        }
+        .Bool(bs) => {
+            if !node.is_bool() {
+                let msg = resolve_message(bs.type_message, "Expected boolean")
+                errors.push(ValidationError.new(path, .InvalidType, msg))
+            }
+        }
+        .Array(arr) => {
+            if !node.is_array() {
+                let msg = resolve_message(arr.type_message, "Expected array")
+                errors.push(ValidationError.new(path, .InvalidType, msg))
+                return
+            }
+            let len = node.len()
+            if arr.min_len is .Some(bound) {
+                if len < bound.limit {
+                    let msg = resolve_message(
+                        bound.message,
+                        "Array must contain at least ${bound.limit} items",
+                    )
+                    errors.push(ValidationError.new(path, .TooSmall, msg))
+                }
+            }
+            if arr.max_len is .Some(bound) {
+                if len > bound.limit {
+                    let msg = resolve_message(
+                        bound.message,
+                        "Array must contain at most ${bound.limit} items",
+                    )
+                    errors.push(ValidationError.new(path, .TooBig, msg))
+                }
+            }
+            let it = node.elems()
+            let idx: u64 = 0
+            loop () {
+                if it.next(node) is .Some(elem) {
+                    let item_path = join_index_path(path, idx)
+                    validate_node(arr.item.view(), elem, item_path, mut errors)
+                    idx += 1
+                    continue()
+                }
+                break
+            }
+        }
+        .Object(obj) => {
+            if !node.is_object() {
+                let msg = resolve_message(obj.type_message, "Expected object")
+                errors.push(ValidationError.new(path, .InvalidType, msg))
+                return
+            }
+            for f in obj.fields {
+                let child_path = join_field_path(path, f.name)
+                if node.get(f.name) is .Some(child_node) {
+                    validate_node(f.schema, child_node, child_path, mut errors)
+                } else {
+                    if !f.schema.is_optional() {
+                        errors.push(ValidationError.new(child_path, .Required, "Field is required"))
+                    }
+                }
+            }
+        }
+    }
+}

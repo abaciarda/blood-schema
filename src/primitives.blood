@@ -1,0 +1,157 @@
+namespace schema
+
+pub struct StringSchema {
+    pub min_len: Option<U64Bound> = .None,
+    pub max_len: Option<U64Bound> = .None,
+    pub email_rule: EmailRule = EmailRule {},
+    pub is_optional: bool = false,
+    pub is_nullable: bool = false,
+    pub type_message: Option<str> = .None,
+}
+
+pub fn StringSchema.min(move s: StringSchema, n: u64) -> StringSchema {
+    StringSchema { min_len: .Some(U64Bound { limit: n }), ..s }
+}
+
+pub fn StringSchema.min_msg(move s: StringSchema, n: u64, msg: str) -> StringSchema {
+    StringSchema {
+        min_len: .Some(U64Bound { limit: n, message: .Some(msg.clone()) }),
+        ..s
+    }
+}
+
+pub fn StringSchema.max(move s: StringSchema, n: u64) -> StringSchema {
+    StringSchema { max_len: .Some(U64Bound { limit: n }), ..s }
+}
+
+pub fn StringSchema.max_msg(move s: StringSchema, n: u64, msg: str) -> StringSchema {
+    StringSchema {
+        max_len: .Some(U64Bound { limit: n, message: .Some(msg.clone()) }),
+        ..s
+    }
+}
+
+pub fn StringSchema.email(move s: StringSchema) -> StringSchema {
+    StringSchema { email_rule: EmailRule { enabled: true }, ..s }
+}
+
+pub fn StringSchema.email_msg(move s: StringSchema, msg: str) -> StringSchema {
+    StringSchema {
+        email_rule: EmailRule { enabled: true, message: .Some(msg.clone()) },
+        ..s
+    }
+}
+
+pub fn StringSchema.optional(move s: StringSchema) -> StringSchema {
+    StringSchema { is_optional: true, ..s }
+}
+
+pub fn StringSchema.nullable(move s: StringSchema) -> StringSchema {
+    StringSchema { is_nullable: true, ..s }
+}
+
+pub fn StringSchema.type_msg(move s: StringSchema, msg: str) -> StringSchema {
+    StringSchema { type_message: .Some(msg.clone()), ..s }
+}
+
+pub struct IntSchema {
+    pub min_val: Option<I64Bound> = .None,
+    pub max_val: Option<I64Bound> = .None,
+    pub is_optional: bool = false,
+    pub is_nullable: bool = false,
+    pub type_message: Option<str> = .None,
+}
+
+pub fn IntSchema.min(move s: IntSchema, n: i64) -> IntSchema {
+    IntSchema { min_val: .Some(I64Bound { limit: n }), ..s }
+}
+
+pub fn IntSchema.min_msg(move s: IntSchema, n: i64, msg: str) -> IntSchema {
+    IntSchema {
+        min_val: .Some(I64Bound { limit: n, message: .Some(msg.clone()) }),
+        ..s
+    }
+}
+
+pub fn IntSchema.max(move s: IntSchema, n: i64) -> IntSchema {
+    IntSchema { max_val: .Some(I64Bound { limit: n }), ..s }
+}
+
+pub fn IntSchema.max_msg(move s: IntSchema, n: i64, msg: str) -> IntSchema {
+    IntSchema {
+        max_val: .Some(I64Bound { limit: n, message: .Some(msg.clone()) }),
+        ..s
+    }
+}
+
+pub fn IntSchema.optional(move s: IntSchema) -> IntSchema {
+    IntSchema { is_optional: true, ..s }
+}
+
+pub fn IntSchema.nullable(move s: IntSchema) -> IntSchema {
+    IntSchema { is_nullable: true, ..s }
+}
+
+pub fn IntSchema.type_msg(move s: IntSchema, msg: str) -> IntSchema {
+    IntSchema { type_message: .Some(msg.clone()), ..s }
+}
+
+pub struct FloatSchema {
+    pub min_val: Option<F64Bound> = .None,
+    pub max_val: Option<F64Bound> = .None,
+    pub is_optional: bool = false,
+    pub is_nullable: bool = false,
+    pub type_message: Option<str> = .None,
+}
+
+pub fn FloatSchema.min(move s: FloatSchema, n: f64) -> FloatSchema {
+    FloatSchema { min_val: .Some(F64Bound { limit: n }), ..s }
+}
+
+pub fn FloatSchema.min_msg(move s: FloatSchema, n: f64, msg: str) -> FloatSchema {
+    FloatSchema {
+        min_val: .Some(F64Bound { limit: n, message: .Some(msg.clone()) }),
+        ..s
+    }
+}
+
+pub fn FloatSchema.max(move s: FloatSchema, n: f64) -> FloatSchema {
+    FloatSchema { max_val: .Some(F64Bound { limit: n }), ..s }
+}
+
+pub fn FloatSchema.max_msg(move s: FloatSchema, n: f64, msg: str) -> FloatSchema {
+    FloatSchema {
+        max_val: .Some(F64Bound { limit: n, message: .Some(msg.clone()) }),
+        ..s
+    }
+}
+
+pub fn FloatSchema.optional(move s: FloatSchema) -> FloatSchema {
+    FloatSchema { is_optional: true, ..s }
+}
+
+pub fn FloatSchema.nullable(move s: FloatSchema) -> FloatSchema {
+    FloatSchema { is_nullable: true, ..s }
+}
+
+pub fn FloatSchema.type_msg(move s: FloatSchema, msg: str) -> FloatSchema {
+    FloatSchema { type_message: .Some(msg.clone()), ..s }
+}
+
+pub struct BoolSchema {
+    pub is_optional: bool = false,
+    pub is_nullable: bool = false,
+    pub type_message: Option<str> = .None,
+}
+
+pub fn BoolSchema.optional(move s: BoolSchema) -> BoolSchema {
+    BoolSchema { is_optional: true, ..s }
+}
+
+pub fn BoolSchema.nullable(move s: BoolSchema) -> BoolSchema {
+    BoolSchema { is_nullable: true, ..s }
+}
+
+pub fn BoolSchema.type_msg(move s: BoolSchema, msg: str) -> BoolSchema {
+    BoolSchema { type_message: .Some(msg.clone()), ..s }
+}

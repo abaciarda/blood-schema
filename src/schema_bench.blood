@@ -1,0 +1,41 @@
+namespace schema
+
+priv fn bench_user_schema() -> ObjectSchema {
+    object()
+        .field("name", string().min(2))
+        .field("email", string().email())
+        .field("age", int().min(18))
+        .field("bio", string().optional())
+        .field("nickname", string().nullable())
+        .field("tags", array(string().min(2)).min(2))
+        .field(
+            "address",
+            object()
+                .field("city", string().min(2))
+                .field("zip", string().min(5)),
+        )
+}
+
+pub fn bench_validate_valid_user(mut b: std.perf.Bencher) -> u64 {
+    let s = bench_user_schema()
+    let payload = r#"{"name":"Alice","email":"alice@example.com","age":25,"nickname":null,"tags":["blood","schema"],"address":{"city":"London","zip":"SW1A1"}}"#
+    let acc: u64 = 0
+    while b.step() {
+        let res = s.validate(payload)
+        if res.is_ok() {
+            acc = acc.wrapping_add(1)
+        }
+    }
+    acc
+}
+
+pub fn bench_validate_invalid_user(mut b: std.perf.Bencher) -> u64 {
+    let s = bench_user_schema()
+    let payload = r#"{"name":"A","email":"bad","age":12,"nickname":null,"tags":["x"],"address":{"city":"L"}}"#
+    let acc: u64 = 0
+    while b.step() {
+        let res = s.validate(payload)
+        acc = acc.wrapping_add(res.error_count())
+    }
+    acc
+}

@@ -1,0 +1,171 @@
+namespace schema
+
+pub struct FieldDef {
+    pub name: str,
+    pub schema: Schema,
+}
+
+pub struct ArraySchema {
+    pub item: Box<Schema>,
+    pub min_len: Option<U64Bound> = .None,
+    pub max_len: Option<U64Bound> = .None,
+    pub is_optional: bool = false,
+    pub is_nullable: bool = false,
+    pub type_message: Option<str> = .None,
+}
+
+pub fn ArraySchema.min(move a: ArraySchema, n: u64) -> ArraySchema {
+    ArraySchema { min_len: .Some(U64Bound { limit: n }), ..a }
+}
+
+pub fn ArraySchema.min_msg(move a: ArraySchema, n: u64, msg: str) -> ArraySchema {
+    ArraySchema {
+        min_len: .Some(U64Bound { limit: n, message: .Some(msg.clone()) }),
+        ..a
+    }
+}
+
+pub fn ArraySchema.max(move a: ArraySchema, n: u64) -> ArraySchema {
+    ArraySchema { max_len: .Some(U64Bound { limit: n }), ..a }
+}
+
+pub fn ArraySchema.max_msg(move a: ArraySchema, n: u64, msg: str) -> ArraySchema {
+    ArraySchema {
+        max_len: .Some(U64Bound { limit: n, message: .Some(msg.clone()) }),
+        ..a
+    }
+}
+
+pub fn ArraySchema.optional(move a: ArraySchema) -> ArraySchema {
+    ArraySchema { is_optional: true, ..a }
+}
+
+pub fn ArraySchema.nullable(move a: ArraySchema) -> ArraySchema {
+    ArraySchema { is_nullable: true, ..a }
+}
+
+pub fn ArraySchema.type_msg(move a: ArraySchema, msg: str) -> ArraySchema {
+    ArraySchema { type_message: .Some(msg.clone()), ..a }
+}
+
+pub struct ObjectSchema {
+    pub fields: Vec<FieldDef> = [],
+    pub is_optional: bool = false,
+    pub is_nullable: bool = false,
+    pub type_message: Option<str> = .None,
+}
+
+pub fn ObjectSchema.field<S: IntoSchema>(
+    move o: ObjectSchema,
+    name: str,
+    move s: S,
+) -> ObjectSchema {
+    let fields = o.fields
+    fields.push(FieldDef { name: name.clone(), schema: s.into_schema() })
+    ObjectSchema {
+        fields,
+        is_optional: o.is_optional,
+        is_nullable: o.is_nullable,
+        type_message: o.type_message,
+    }
+}
+
+pub fn ObjectSchema.optional(move o: ObjectSchema) -> ObjectSchema {
+    ObjectSchema { is_optional: true, ..o }
+}
+
+pub fn ObjectSchema.nullable(move o: ObjectSchema) -> ObjectSchema {
+    ObjectSchema { is_nullable: true, ..o }
+}
+
+pub fn ObjectSchema.type_msg(move o: ObjectSchema, msg: str) -> ObjectSchema {
+    ObjectSchema { type_message: .Some(msg.clone()), ..o }
+}
+
+pub enum Schema {
+    Str(StringSchema),
+    Int(IntSchema),
+    Float(FloatSchema),
+    Bool(BoolSchema),
+    Array(ArraySchema),
+    Object(ObjectSchema),
+}
+
+pub fn Schema.is_optional(s: Schema) -> bool {
+    match s {
+        .Str(v) => v.is_optional,
+        .Int(v) => v.is_optional,
+        .Float(v) => v.is_optional,
+        .Bool(v) => v.is_optional,
+        .Array(v) => v.is_optional,
+        .Object(v) => v.is_optional,
+    }
+}
+
+pub fn Schema.is_nullable(s: Schema) -> bool {
+    match s {
+        .Str(v) => v.is_nullable,
+        .Int(v) => v.is_nullable,
+        .Float(v) => v.is_nullable,
+        .Bool(v) => v.is_nullable,
+        .Array(v) => v.is_nullable,
+        .Object(v) => v.is_nullable,
+    }
+}
+
+pub fn Schema.type_message(s: Schema) -> Option<str> {
+    match s {
+        .Str(v) => v.type_message.clone(),
+        .Int(v) => v.type_message.clone(),
+        .Float(v) => v.type_message.clone(),
+        .Bool(v) => v.type_message.clone(),
+        .Array(v) => v.type_message.clone(),
+        .Object(v) => v.type_message.clone(),
+    }
+}
+
+pub trait IntoSchema {
+    fn into_schema(move s: Self) -> Schema
+}
+
+impl IntoSchema for Schema {
+    fn into_schema(move s: Schema) -> Schema {
+        s
+    }
+}
+
+impl IntoSchema for StringSchema {
+    fn into_schema(move s: StringSchema) -> Schema {
+        .Str(s)
+    }
+}
+
+impl IntoSchema for IntSchema {
+    fn into_schema(move s: IntSchema) -> Schema {
+        .Int(s)
+    }
+}
+
+impl IntoSchema for FloatSchema {
+    fn into_schema(move s: FloatSchema) -> Schema {
+        .Float(s)
+    }
+}
+
+impl IntoSchema for BoolSchema {
+    fn into_schema(move s: BoolSchema) -> Schema {
+        .Bool(s)
+    }
+}
+
+impl IntoSchema for ArraySchema {
+    fn into_schema(move s: ArraySchema) -> Schema {
+        .Array(s)
+    }
+}
+
+impl IntoSchema for ObjectSchema {
+    fn into_schema(move s: ObjectSchema) -> Schema {
+        .Object(s)
+    }
+}
