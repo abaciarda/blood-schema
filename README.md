@@ -21,6 +21,33 @@ Zero-dependency, Zod-inspired schema validation library for the **Blood** progra
 - **Zero external dependencies:** Uses only Blood's standard library (`std.json`, `Vec`, `Box`, `Option`)
 - **Property-based tested:** Includes built-in `std.Tape` property tests alongside unit and integration tests
 
+## Installation
+
+Add `blood-schema` directly from GitHub:
+
+```sh
+blood pkg add github:abaciarda/blood-schema@v0.1.0
+```
+
+Or declare it manually in your `package.blood`:
+
+```blood
+Package {
+    name: "my_app"
+    deps: [
+        Dep {
+            name: "schema"
+            source: .Git {
+                url: "https://github.com/abaciarda/blood-schema"
+                tag: "v0.1.0"
+            }
+        }
+    ]
+}
+```
+
+`blood-schema` declares `caps: []` in `package.blood` — it requires zero host capabilities (no filesystem, network, environment, process, or FFI access).
+
 ## Quick Start
 
 ```blood
