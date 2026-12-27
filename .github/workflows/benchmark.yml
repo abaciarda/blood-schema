@@ -1,0 +1,40 @@
+name: Benchmark
+
+on:
+  workflow_dispatch:
+
+jobs:
+  compare-zod:
+    runs-on: ubuntu-latest
+    env:
+      BLOOD_VERSION: "0.0.25"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install native toolchain
+        run: sudo apt-get update && sudo apt-get install -y clang lld
+
+      - name: Install Blood
+        run: |
+          archive="blood-${BLOOD_VERSION}-linux-x86_64.tar.gz"
+          base="https://github.com/anomalyco/blood/releases/download/v${BLOOD_VERSION}"
+          mkdir -p "$HOME/.local/blood"
+          curl -fsSL "$base/$archive" -o "/tmp/$archive"
+          tar -xzf "/tmp/$archive" -C "$HOME/.local/blood"
+          echo "$HOME/.local/blood" >> "$GITHUB_PATH"
+          echo "$HOME/.local/blood/bin" >> "$GITHUB_PATH"
+
+      - name: Benchmark (Blood)
+        run: blood bench --samples 15
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Benchmark (Zod)
+        working-directory: benchmarks
+        run: |
+          npm ci --no-audit --no-fund
+          npm run bench:zod

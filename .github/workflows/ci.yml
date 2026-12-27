@@ -39,16 +39,5 @@ jobs:
       - name: Test
         run: blood test
 
-      - name: Benchmark (Blood)
+      - name: Benchmark
         run: blood bench --samples 15
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: "22"
-
-      - name: Benchmark (Zod)
-        working-directory: benchmarks
-        run: |
-          npm ci
-          npm run bench:zod

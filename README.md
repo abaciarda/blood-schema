@@ -103,12 +103,13 @@ Example error JSON returned by `res.to_json()`:
 
 Both [src/schema_bench.blood](src/schema_bench.blood) and [benchmarks/zod_bench.mjs](benchmarks/zod_bench.mjs) validate the exact same nested user schema (`name`, `email`, `age`, optional `bio`, nullable `nickname`, `tags[]`, nested `address { city, zip }`) against identical valid and invalid (7-error) JSON payloads, including full JSON parsing on every iteration.
 
-| Implementation | Runtime | Valid User | Invalid User (7 errors) |
-|---|---|---|---|
-| **Zod `3.25.76`** | Node.js `v26.3.1` (`JSON.parse` + `safeParse`) | 329,188 ops/sec (3,037.8 ns/op) | 76,151 ops/sec (13,131.8 ns/op) |
-| **blood-schema `0.1.0`** | Native Blood (`blood bench`) | *Pending native run* | *Pending native run* |
+Measured on the same GitHub Actions `ubuntu-latest` runner ([CI run #52078049806](https://github.com/abaciarda/blood-schema/actions/runs/52078049806)):
 
-> **Native Blood benchmark note:** Native `blood bench` requires Clang 16+ / MSVC Build Tools on Windows (or `clang` + `lld` on Linux). The benchmark suite was verified with `blood check` and `blood lint`, and GitHub Actions CI runs both `blood bench --samples 15` and `benchmarks/zod_bench.mjs` on the same `ubuntu-latest` runner for a fair apples-to-apples comparison.
+| Implementation | Runtime | Valid User | Invalid User (7 errors) | Peak RSS |
+|---|---|---|---|---|
+| **blood-schema `0.1.0`** | Blood `0.0.25` (native `-O3`, `blood bench --samples 15`) | **533.6 ns/op** median (`p95: 606.8 ns`, ~1,874,063 ops/sec) | **622.5 ns/op** median (`p95: 636.2 ns`, ~1,606,426 ops/sec) | 2.2 MiB |
+| **Zod `3.25.76`** | Node.js `v22.24.0` (`JSON.parse` + `safeParse`) | 1,670.2 ns/op (598,717 ops/sec) | 6,895.0 ns/op (145,032 ops/sec) | — |
+| **Speedup** | Same `ubuntu-latest` CPU | **3.1x faster** | **11.1x faster** | — |
 
 Run the Zod baseline locally:
 
