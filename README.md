@@ -1,5 +1,7 @@
 # blood-schema
 
+[![BloodPkg](https://bloodpkg.org/badge/abaciarda/blood-schema.svg)](https://bloodpkg.org/pkg/abaciarda/blood-schema/)
+
 ![Blood](https://img.shields.io/badge/blood-v0.0.25-crimson)
 ![License](https://img.shields.io/badge/license-MIT-blue)
 ![Dependencies](https://img.shields.io/badge/dependencies-0-brightgreen)
