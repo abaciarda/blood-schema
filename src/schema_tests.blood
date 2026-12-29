@@ -513,3 +513,48 @@ test "custom refinement hook validates cross-field rules and retains other error
     assert obj_res.errors[0].code == .Custom
     assert obj_res.errors[0].message == "invalid range"
 }
+
+test "safe integer rule enforces JS safe bounds and composes with min/max" {
+    // Default int() still accepts full i64 outside JS safe range
+    assert int().min(1).validate("9007199254740992").is_ok()
+
+    // safe_int() enforces [-9007199254740991, 9007199254740991]
+    assert safe_int().validate("9007199254740991").is_ok()
+    assert safe_int().validate("-9007199254740991").is_ok()
+    assert safe_int().validate("9007199254740992").errors[0].code == .TooBig
+    assert safe_int().validate("-9007199254740992").errors[0].code == .TooSmall
+
+    // Composes with min/max in either order
+    let s1 = safe_int().min(1)
+    assert s1.validate("0").errors[0].code == .TooSmall
+    assert s1.validate("9007199254740992").errors[0].code == .TooBig
+    assert s1.validate("42").is_ok()
+
+    let s2 = int().min(1).safe_msg("outside JS safe int")
+    assert s2.validate("0").errors[0].code == .TooSmall
+    let over = s2.validate("9007199254740992")
+    assert over.errors[0].code == .TooBig
+    assert over.errors[0].message == "outside JS safe int"
+}
+
+test "mathematical integer rule accepts 1.0 and 1e2 while rejecting fractions" {
+    // Default int() stays lexically strict
+    assert int().min(1).validate("1.0").errors[0].code == .InvalidType
+    assert int().min(1).validate("1e2").errors[0].code == .InvalidType
+
+    // math_int() / int().math() accepts integral floats and exponents
+    let mi = math_int().min(1)
+    assert mi.validate("1").is_ok()
+    assert mi.validate("1.0").is_ok()
+    assert mi.validate("1e2").is_ok()
+    assert mi.validate("0.0").errors[0].code == .TooSmall
+    assert mi.validate("1.5").errors[0].code == .InvalidType
+    assert mi.validate("1e-2").errors[0].code == .InvalidType
+    assert mi.validate("\"1\"").errors[0].code == .InvalidType
+
+    // Composes with safe()
+    let safe_math = int().math().safe()
+    assert safe_math.validate("1e2").is_ok()
+    assert safe_math.validate("1e30").errors[0].code == .InvalidType
+    assert safe_math.validate("9007199254740992").errors[0].code == .TooBig
+}

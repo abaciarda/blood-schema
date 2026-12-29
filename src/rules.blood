@@ -26,6 +26,11 @@ pub struct EnumRule {
     pub message: Option<str> = .None,
 }
 
+pub struct SafeIntRule {
+    pub enabled: bool = false,
+    pub message: Option<str> = .None,
+}
+
 pub fn resolve_message(custom: Option<str>, fallback: str) -> str {
     if custom is .Some(msg) {
         msg.clone()
@@ -226,6 +231,31 @@ pub fn check_int_rules_at(
     if max_val is .Some(bound) {
         if v > bound.limit {
             let msg = resolve_message(bound.message, "Integer must be at most ${bound.limit}")
+            push_rule_error(path, segments, .TooBig, msg, mut errors)
+        }
+    }
+}
+
+pub fn check_safe_int_rule_at(
+    v: i64,
+    rule: SafeIntRule,
+    path: str,
+    segments: Vec<PathSegment>,
+    mut errors: Vec<ValidationError>,
+) {
+    if rule.enabled {
+        if v < -9007199254740991 {
+            let msg = resolve_message(
+                rule.message,
+                "Integer must be within safe range [-9007199254740991, 9007199254740991]",
+            )
+            push_rule_error(path, segments, .TooSmall, msg, mut errors)
+        }
+        if v > 9007199254740991 {
+            let msg = resolve_message(
+                rule.message,
+                "Integer must be within safe range [-9007199254740991, 9007199254740991]",
+            )
             push_rule_error(path, segments, .TooBig, msg, mut errors)
         }
     }

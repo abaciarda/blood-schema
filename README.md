@@ -11,8 +11,8 @@ Zero-dependency, Zod-inspired schema validation library for the **Blood** progra
 
 ## Features
 
-- **Primitives & containers:** `string()`, `int()`, `float()`, `bool()`, `literal_str()`, `literal_int()`, `literal_float()`, `literal_bool()`, `enum_str()`, `array(item)`, `object()`, `union()` (arbitrarily nested)
-- **Built-in rules & modifiers:** `min`, `max`, `email`, `one_of`, `strict`, `refine`, `refine_field`, `optional`, `nullable`, and custom messages (`min_msg`, `max_msg`, `email_msg`, `one_of_msg`, `strict_msg`, `literal_msg`, `type_msg`)
+- **Primitives & containers:** `string()`, `int()`, `safe_int()`, `math_int()`, `float()`, `bool()`, `literal_str()`, `literal_int()`, `literal_float()`, `literal_bool()`, `enum_str()`, `array(item)`, `object()`, `union()` (arbitrarily nested)
+- **Built-in rules & modifiers:** `min`, `max`, `email`, `one_of`, `safe`, `math`, `strict`, `refine`, `refine_field`, `optional`, `nullable`, and custom messages (`min_msg`, `max_msg`, `email_msg`, `one_of_msg`, `safe_msg`, `strict_msg`, `literal_msg`, `type_msg`)
 - **Full multi-error collection:** Never aborts on the first failure; returns all violations with display `path`, structured `path_segments`, `code`, and `message` fields
 - **JSON-ready output:** `ErrorCode`, `ValidationError`, and `ValidationResult` derive `std.Json` (`res.to_json()`)
 - **Strict integer checks:** Rejects floating-point tokens (`3.14`) and scientific notation (`1e2`) for `int()`
@@ -96,6 +96,8 @@ Example error JSON returned by `res.to_json()`:
 |---|---|
 | `schema.string()` | Matches JSON strings |
 | `schema.int()` | Matches strict JSON integers (`i64`; rejects decimals and exponents) |
+| `schema.safe_int()` | Shorthand for `schema.int().safe()` (JS safe range `[-9007199254740991, 9007199254740991]`) |
+| `schema.math_int()` | Shorthand for `schema.int().math()` (accepts mathematically integral tokens like `1.0` and `1e2`) |
 | `schema.float()` | Matches JSON numbers (`f64`) |
 | `schema.bool()` | Matches JSON booleans |
 | `schema.literal_str(v)` | Matches an exact JSON string scalar (no coercion) |
@@ -117,6 +119,8 @@ Example error JSON returned by `res.to_json()`:
 | `.max(n)` / `.max_msg(n, msg)` | `string`, `int`, `float`, `array` | Inclusive upper bound |
 | `.email()` / `.email_msg(msg)` | `string` | Validates email format without external dependencies |
 | `.one_of(values)` / `.one_of_msg(values, msg)` | `string` | Validates case-sensitive membership in an allowed string list |
+| `.safe()` / `.safe_msg(msg)` | `int` | Enforces JS safe integer bounds (`[-9007199254740991, 9007199254740991]`), composable with `min`/`max` |
+| `.math()` | `int` | Opt-in mathematical integer mode accepting integral tokens (`1.0`, `1e2`) while rejecting fractions (`1.5`, `1e-2`) |
 | `.literal_msg(msg)` | `literal` | Overrides the error message when a scalar value does not match the expected literal |
 | `.strict()` / `.strict_msg(msg)` | `object` | Rejects unknown keys on the object (reports `UnrecognizedKey` at each extra key path) |
 | `.refine(check, msg)` | `object` | Runs a cross-field predicate (`fn(std.json.DocNode) -> bool`) and emits `Custom` at the object path on failure |

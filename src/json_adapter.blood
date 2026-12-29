@@ -70,7 +70,19 @@ priv fn validate_node(
             if node.is_number() && is_integer_raw(node.raw_bytes()) {
                 if node.as_i64() is .Some(val) {
                     check_int_rules_at(val, is.min_val, is.max_val, "", segments, mut errors)
+                    check_safe_int_rule_at(val, is.safe_rule, "", segments, mut errors)
                     return
+                }
+            } else if is.allow_math_int && node.is_number() {
+                if node.as_f64() is .Some(fv) {
+                    if fv >= -9223372036854775808.0 && fv < 9223372036854775808.0 {
+                        let iv = fv.to_i64()
+                        if iv.to_f64() == fv {
+                            check_int_rules_at(iv, is.min_val, is.max_val, "", segments, mut errors)
+                            check_safe_int_rule_at(iv, is.safe_rule, "", segments, mut errors)
+                            return
+                        }
+                    }
                 }
             }
             let msg = resolve_message(is.type_message, "Expected integer")

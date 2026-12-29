@@ -16,6 +16,14 @@ pub fn int() -> IntSchema {
     IntSchema {}
 }
 
+pub fn safe_int() -> IntSchema {
+    int().safe()
+}
+
+pub fn math_int() -> IntSchema {
+    int().math()
+}
+
 pub fn float() -> FloatSchema {
     FloatSchema {}
 }

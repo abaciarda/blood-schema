@@ -76,6 +76,8 @@ pub fn StringSchema.type_msg(move s: StringSchema, msg: str) -> StringSchema {
 pub struct IntSchema {
     pub min_val: Option<I64Bound> = .None,
     pub max_val: Option<I64Bound> = .None,
+    pub safe_rule: SafeIntRule = SafeIntRule {},
+    pub allow_math_int: bool = false,
     pub is_optional: bool = false,
     pub is_nullable: bool = false,
     pub type_message: Option<str> = .None,
@@ -101,6 +103,21 @@ pub fn IntSchema.max_msg(move s: IntSchema, n: i64, msg: str) -> IntSchema {
         max_val: .Some(I64Bound { limit: n, message: .Some(msg.clone()) }),
         ..s
     }
+}
+
+pub fn IntSchema.safe(move s: IntSchema) -> IntSchema {
+    IntSchema { safe_rule: SafeIntRule { enabled: true }, ..s }
+}
+
+pub fn IntSchema.safe_msg(move s: IntSchema, msg: str) -> IntSchema {
+    IntSchema {
+        safe_rule: SafeIntRule { enabled: true, message: .Some(msg.clone()) },
+        ..s
+    }
+}
+
+pub fn IntSchema.math(move s: IntSchema) -> IntSchema {
+    IntSchema { allow_math_int: true, ..s }
 }
 
 pub fn IntSchema.optional(move s: IntSchema) -> IntSchema {
