@@ -48,7 +48,7 @@ priv fn validate_node(
     mut segments: Vec<PathSegment>,
     mut errors: Vec<ValidationError>,
 ) {
-    if node.is_null() {
+    if node.is_null() && !(s is .Never(_)) {
         if s.is_nullable() {
             return
         }
@@ -61,6 +61,15 @@ priv fn validate_node(
             if node.as_str() is .Some(val) {
                 check_string_rules_at(val, ss.min_len, ss.max_len, ss.email_rule, "", segments, mut errors)
                 check_enum_rule_at(val, ss.enum_rule, "", segments, mut errors)
+                check_string_extra_rules_at(
+                    val,
+                    ss.uuid_rule,
+                    ss.datetime_rule,
+                    ss.refinements,
+                    "",
+                    segments,
+                    mut errors,
+                )
             } else {
                 let msg = resolve_message(ss.type_message, "Expected string")
                 push_error(segments, .InvalidType, msg, mut errors)
@@ -280,6 +289,97 @@ priv fn validate_node(
             }
             let msg = resolve_message(u.type_message, "Value did not match any union variant")
             push_error(segments, .InvalidUnion, msg, mut errors)
+        }
+        .Any(_) => {}
+        .Null(ns) => {
+            let msg = resolve_message(ns.type_message, "Expected null")
+            push_error(segments, .InvalidType, msg, mut errors)
+        }
+        .Never(ns) => {
+            let msg = resolve_message(ns.type_message, "Value is not allowed")
+            push_error(segments, .InvalidType, msg, mut errors)
+        }
+        .Tuple(tup) => {
+            if !node.is_array() {
+                let msg = resolve_message(tup.type_message, "Expected array")
+                push_error(segments, .InvalidType, msg, mut errors)
+                return
+            }
+            let expected_len = tup.items.len()
+            let it = node.elems()
+            let idx: u64 = 0
+            loop () {
+                if it.next(node) is .Some(elem) {
+                    segments.push(.Index(idx))
+                    if idx < expected_len {
+                        validate_node(tup.items[idx], elem, mut segments, mut errors)
+                    } else {
+                        push_error(
+                            segments,
+                            .TooBig,
+                            "Unexpected extra tuple element at index ${idx}",
+                            mut errors,
+                        )
+                    }
+                    pop_segment(mut segments)
+                    idx += 1
+                    continue()
+                }
+                break
+            }
+            if idx < expected_len {
+                for missing in idx..expected_len {
+                    segments.push(.Index(missing))
+                    push_error(
+                        segments,
+                        .Required,
+                        "Missing tuple element at index ${missing}",
+                        mut errors,
+                    )
+                    pop_segment(mut segments)
+                }
+            }
+        }
+        .Record(rec) => {
+            if !node.is_object() {
+                let msg = resolve_message(rec.type_message, "Expected object")
+                push_error(segments, .InvalidType, msg, mut errors)
+                return
+            }
+            let it = node.fields()
+            loop () {
+                if it.next(node) is .Some(member) {
+                    let key = member.key_str()
+                    segments.push(.Key(key.clone()))
+                    let key_errs: Vec<ValidationError> = []
+                    check_string_rules_at(
+                        key,
+                        rec.key.min_len,
+                        rec.key.max_len,
+                        rec.key.email_rule,
+                        "",
+                        segments,
+                        mut key_errs,
+                    )
+                    check_enum_rule_at(key, rec.key.enum_rule, "", segments, mut key_errs)
+                    check_string_extra_rules_at(
+                        key,
+                        rec.key.uuid_rule,
+                        rec.key.datetime_rule,
+                        rec.key.refinements,
+                        "",
+                        segments,
+                        mut key_errs,
+                    )
+                    for ke in key_errs {
+                        push_error(segments, .InvalidKey, ke.message, mut errors)
+                    }
+                    validate_node(rec.value.view(), member.value, mut segments, mut errors)
+                    pop_segment(mut segments)
+                    continue()
+                }
+                break
+            }
         }
     }
 }

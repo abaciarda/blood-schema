@@ -31,6 +31,21 @@ pub struct SafeIntRule {
     pub message: Option<str> = .None,
 }
 
+pub struct UuidRule {
+    pub enabled: bool = false,
+    pub message: Option<str> = .None,
+}
+
+pub struct DatetimeRule {
+    pub enabled: bool = false,
+    pub message: Option<str> = .None,
+}
+
+pub struct StringRefinement {
+    pub check: fn(str) -> bool,
+    pub message: str,
+}
+
 pub fn resolve_message(custom: Option<str>, fallback: str) -> str {
     if custom is .Some(msg) {
         msg.clone()
@@ -92,6 +107,113 @@ pub fn is_valid_email(s: str) -> bool {
     }
     let tld_len = n - last_dot - 1
     tld_len >= 2
+}
+
+priv fn is_hex_byte(b: u8) -> bool {
+    (b >= '0' && b <= '9') || (b >= 'a' && b <= 'f') || (b >= 'A' && b <= 'F')
+}
+
+priv fn is_digit_byte(b: u8) -> bool {
+    b >= '0' && b <= '9'
+}
+
+priv fn parse_u64_digits(s: str, start: u64, count: u64) -> Option<u64> {
+    let acc: u64 = 0
+    for i in start..(start + count) {
+        let b = s.byte(i)
+        if !is_digit_byte(b) {
+            return .None
+        }
+        acc = acc * 10 + (b - '0').to_u64()
+    }
+    .Some(acc)
+}
+
+priv fn is_leap_year(year: u64) -> bool {
+    (year % 4 == 0 && year % 100 != 0) || (year % 400 == 0)
+}
+
+priv fn days_in_gregorian_month(year: u64, month: u64) -> u64 {
+    if month == 2 {
+        if is_leap_year(year) { 29 } else { 28 }
+    } else if month == 4 || month == 6 || month == 9 || month == 11 {
+        30
+    } else {
+        31
+    }
+}
+
+pub fn is_valid_uuid(s: str) -> bool {
+    if s.len() != 36 {
+        return false
+    }
+    let all_zero = true
+    let all_max = true
+    for i in 0..36 {
+        let b = s.byte(i)
+        if i == 8 || i == 13 || i == 18 || i == 23 {
+            if b != '-' {
+                return false
+            }
+        } else {
+            if !is_hex_byte(b) {
+                return false
+            }
+            if b != '0' {
+                all_zero = false
+            }
+            if b != 'f' && b != 'F' {
+                all_max = false
+            }
+        }
+    }
+    if all_zero || all_max {
+        return true
+    }
+    let ver = s.byte(14)
+    if ver < '1' || ver > '8' {
+        return false
+    }
+    let variant = s.byte(19)
+    variant == '8' || variant == '9' || variant == 'a' || variant == 'b' || variant == 'A' || variant == 'B'
+}
+
+pub fn is_valid_utc_datetime(s: str) -> bool {
+    let n = s.len()
+    if n < 20 {
+        return false
+    }
+    if s.byte(4) != '-' || s.byte(7) != '-' || s.byte(10) != 'T' || s.byte(13) != ':' || s.byte(16) != ':' || s.byte(n - 1) != 'Z' {
+        return false
+    }
+    let year = if parse_u64_digits(s, 0, 4) is .Some(v) { v } else { return false }
+    let month = if parse_u64_digits(s, 5, 2) is .Some(v) { v } else { return false }
+    let day = if parse_u64_digits(s, 8, 2) is .Some(v) { v } else { return false }
+    let hour = if parse_u64_digits(s, 11, 2) is .Some(v) { v } else { return false }
+    let minute = if parse_u64_digits(s, 14, 2) is .Some(v) { v } else { return false }
+    let second = if parse_u64_digits(s, 17, 2) is .Some(v) { v } else { return false }
+
+    if month < 1 || month > 12 {
+        return false
+    }
+    let max_day = days_in_gregorian_month(year, month)
+    if day < 1 || day > max_day {
+        return false
+    }
+    if hour > 23 || minute > 59 || second > 59 {
+        return false
+    }
+    if n > 20 {
+        if s.byte(19) != '.' || n < 22 {
+            return false
+        }
+        for i in 20..(n - 1) {
+            if !is_digit_byte(s.byte(i)) {
+                return false
+            }
+        }
+    }
+    true
 }
 
 pub fn check_string_rules(
@@ -199,6 +321,35 @@ pub fn check_enum_rule_at(
         if !matched {
             let msg = resolve_message(rule.message, format_enum_message(rule.values))
             push_rule_error(path, segments, .InvalidEnum, msg, mut errors)
+        }
+    }
+}
+
+pub fn check_string_extra_rules_at(
+    s: str,
+    uuid_rule: UuidRule,
+    datetime_rule: DatetimeRule,
+    refinements: Vec<StringRefinement>,
+    path: str,
+    segments: Vec<PathSegment>,
+    mut errors: Vec<ValidationError>,
+) {
+    if uuid_rule.enabled {
+        if !is_valid_uuid(s) {
+            let msg = resolve_message(uuid_rule.message, "Invalid UUID")
+            push_rule_error(path, segments, .InvalidFormat, msg, mut errors)
+        }
+    }
+    if datetime_rule.enabled {
+        if !is_valid_utc_datetime(s) {
+            let msg = resolve_message(datetime_rule.message, "Invalid UTC ISO datetime")
+            push_rule_error(path, segments, .InvalidFormat, msg, mut errors)
+        }
+    }
+    for r in refinements {
+        let pred = r.check
+        if !pred(s) {
+            push_rule_error(path, segments, .Custom, r.message, mut errors)
         }
     }
 }

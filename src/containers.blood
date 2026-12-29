@@ -169,14 +169,69 @@ pub fn UnionSchema.type_msg(move u: UnionSchema, msg: str) -> UnionSchema {
     UnionSchema { type_message: .Some(msg.clone()), ..u }
 }
 
+pub struct RecordSchema {
+    pub key: StringSchema,
+    pub value: Box<Schema>,
+    pub is_optional: bool = false,
+    pub is_nullable: bool = false,
+    pub type_message: Option<str> = .None,
+}
+
+pub fn RecordSchema.optional(move r: RecordSchema) -> RecordSchema {
+    RecordSchema { is_optional: true, ..r }
+}
+
+pub fn RecordSchema.nullable(move r: RecordSchema) -> RecordSchema {
+    RecordSchema { is_nullable: true, ..r }
+}
+
+pub fn RecordSchema.type_msg(move r: RecordSchema, msg: str) -> RecordSchema {
+    RecordSchema { type_message: .Some(msg.clone()), ..r }
+}
+
+pub struct TupleSchema {
+    pub items: Vec<Schema> = [],
+    pub is_optional: bool = false,
+    pub is_nullable: bool = false,
+    pub type_message: Option<str> = .None,
+}
+
+pub fn TupleSchema.item<S: IntoSchema>(move t: TupleSchema, move s: S) -> TupleSchema {
+    let items = t.items
+    items.push(s.into_schema())
+    TupleSchema {
+        items,
+        is_optional: t.is_optional,
+        is_nullable: t.is_nullable,
+        type_message: t.type_message,
+    }
+}
+
+pub fn TupleSchema.optional(move t: TupleSchema) -> TupleSchema {
+    TupleSchema { is_optional: true, ..t }
+}
+
+pub fn TupleSchema.nullable(move t: TupleSchema) -> TupleSchema {
+    TupleSchema { is_nullable: true, ..t }
+}
+
+pub fn TupleSchema.type_msg(move t: TupleSchema, msg: str) -> TupleSchema {
+    TupleSchema { type_message: .Some(msg.clone()), ..t }
+}
+
 pub enum Schema {
     Str(StringSchema),
     Int(IntSchema),
     Float(FloatSchema),
     Bool(BoolSchema),
     Literal(LiteralSchema),
+    Any(AnySchema),
+    Null(NullSchema),
+    Never(NeverSchema),
     Array(ArraySchema),
+    Tuple(TupleSchema),
     Object(ObjectSchema),
+    Record(RecordSchema),
     Union(UnionSchema),
 }
 
@@ -187,8 +242,13 @@ pub fn Schema.is_optional(s: Schema) -> bool {
         .Float(v) => v.is_optional,
         .Bool(v) => v.is_optional,
         .Literal(v) => v.is_optional,
+        .Any(v) => v.is_optional,
+        .Null(v) => v.is_optional,
+        .Never(v) => v.is_optional,
         .Array(v) => v.is_optional,
+        .Tuple(v) => v.is_optional,
         .Object(v) => v.is_optional,
+        .Record(v) => v.is_optional,
         .Union(v) => v.is_optional,
     }
 }
@@ -200,8 +260,13 @@ pub fn Schema.is_nullable(s: Schema) -> bool {
         .Float(v) => v.is_nullable,
         .Bool(v) => v.is_nullable,
         .Literal(v) => v.is_nullable,
+        .Any(_) => true,
+        .Null(_) => true,
+        .Never(_) => false,
         .Array(v) => v.is_nullable,
+        .Tuple(v) => v.is_nullable,
         .Object(v) => v.is_nullable,
+        .Record(v) => v.is_nullable,
         .Union(v) => {
             if v.is_nullable {
                 return true
@@ -223,8 +288,13 @@ pub fn Schema.type_message(s: Schema) -> Option<str> {
         .Float(v) => v.type_message.clone(),
         .Bool(v) => v.type_message.clone(),
         .Literal(v) => v.type_message.clone(),
+        .Any(_) => .None,
+        .Null(v) => v.type_message.clone(),
+        .Never(v) => v.type_message.clone(),
         .Array(v) => v.type_message.clone(),
+        .Tuple(v) => v.type_message.clone(),
         .Object(v) => v.type_message.clone(),
+        .Record(v) => v.type_message.clone(),
         .Union(v) => v.type_message.clone(),
     }
 }
@@ -284,5 +354,35 @@ impl IntoSchema for ObjectSchema {
 impl IntoSchema for UnionSchema {
     fn into_schema(move s: UnionSchema) -> Schema {
         .Union(s)
+    }
+}
+
+impl IntoSchema for AnySchema {
+    fn into_schema(move s: AnySchema) -> Schema {
+        .Any(s)
+    }
+}
+
+impl IntoSchema for NullSchema {
+    fn into_schema(move s: NullSchema) -> Schema {
+        .Null(s)
+    }
+}
+
+impl IntoSchema for NeverSchema {
+    fn into_schema(move s: NeverSchema) -> Schema {
+        .Never(s)
+    }
+}
+
+impl IntoSchema for RecordSchema {
+    fn into_schema(move s: RecordSchema) -> Schema {
+        .Record(s)
+    }
+}
+
+impl IntoSchema for TupleSchema {
+    fn into_schema(move s: TupleSchema) -> Schema {
+        .Tuple(s)
     }
 }

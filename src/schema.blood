@@ -1,7 +1,7 @@
 namespace schema
 
 pub fn version() -> str {
-    "0.2.0"
+    "0.3.0"
 }
 
 pub fn string() -> StringSchema {
@@ -64,6 +64,30 @@ pub fn union_of(move variants: Vec<Schema>) -> UnionSchema {
     UnionSchema { variants }
 }
 
+pub fn any() -> AnySchema {
+    AnySchema {}
+}
+
+pub fn null_only() -> NullSchema {
+    NullSchema {}
+}
+
+pub fn never() -> NeverSchema {
+    NeverSchema {}
+}
+
+pub fn record<S: IntoSchema>(move key: StringSchema, move value: S) -> RecordSchema {
+    RecordSchema { key, value: Box.new(value.into_schema()) }
+}
+
+pub fn tuple() -> TupleSchema {
+    TupleSchema {}
+}
+
+pub fn tuple_of(move items: Vec<Schema>) -> TupleSchema {
+    TupleSchema { items }
+}
+
 pub fn validate<S: IntoSchema>(move s: S, raw: str) -> ValidationResult {
     validate_json(s.into_schema(), raw)
 }
@@ -101,5 +125,25 @@ pub fn ObjectSchema.validate(s: ObjectSchema, raw: str) -> ValidationResult {
 }
 
 pub fn UnionSchema.validate(s: UnionSchema, raw: str) -> ValidationResult {
+    validate_json(s.clone().into_schema(), raw)
+}
+
+pub fn AnySchema.validate(s: AnySchema, raw: str) -> ValidationResult {
+    validate_json(s.into_schema(), raw)
+}
+
+pub fn NullSchema.validate(s: NullSchema, raw: str) -> ValidationResult {
+    validate_json(s.clone().into_schema(), raw)
+}
+
+pub fn NeverSchema.validate(s: NeverSchema, raw: str) -> ValidationResult {
+    validate_json(s.clone().into_schema(), raw)
+}
+
+pub fn RecordSchema.validate(s: RecordSchema, raw: str) -> ValidationResult {
+    validate_json(s.clone().into_schema(), raw)
+}
+
+pub fn TupleSchema.validate(s: TupleSchema, raw: str) -> ValidationResult {
     validate_json(s.clone().into_schema(), raw)
 }

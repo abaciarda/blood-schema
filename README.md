@@ -11,8 +11,8 @@ Zero-dependency, Zod-inspired schema validation library for the **Blood** progra
 
 ## Features
 
-- **Primitives & containers:** `string()`, `int()`, `safe_int()`, `math_int()`, `float()`, `bool()`, `literal_str()`, `literal_int()`, `literal_float()`, `literal_bool()`, `enum_str()`, `array(item)`, `object()`, `union()` (arbitrarily nested)
-- **Built-in rules & modifiers:** `min`, `max`, `email`, `one_of`, `safe`, `math`, `strict`, `refine`, `refine_field`, `optional`, `nullable`, and custom messages (`min_msg`, `max_msg`, `email_msg`, `one_of_msg`, `safe_msg`, `strict_msg`, `literal_msg`, `type_msg`)
+- **Primitives & containers:** `string()`, `int()`, `safe_int()`, `math_int()`, `float()`, `bool()`, `literal_str()`, `literal_int()`, `literal_float()`, `literal_bool()`, `enum_str()`, `any()`, `null_only()`, `never()`, `array(item)`, `tuple()`, `object()`, `record(key, value)`, `union()` (arbitrarily nested)
+- **Built-in rules & modifiers:** `min`, `max`, `email`, `uuid`, `datetime`, `one_of`, `safe`, `math`, `strict`, `refine`, `refine_field`, `optional`, `nullable`, and custom messages (`min_msg`, `max_msg`, `email_msg`, `uuid_msg`, `datetime_msg`, `one_of_msg`, `safe_msg`, `strict_msg`, `literal_msg`, `type_msg`)
 - **Full multi-error collection:** Never aborts on the first failure; returns all violations with display `path`, structured `path_segments`, `code`, and `message` fields
 - **JSON-ready output:** `ErrorCode`, `ValidationError`, and `ValidationResult` derive `std.Json` (`res.to_json()`)
 - **Strict integer checks:** Rejects floating-point tokens (`3.14`) and scientific notation (`1e2`) for `int()`
@@ -26,7 +26,7 @@ Zero-dependency, Zod-inspired schema validation library for the **Blood** progra
 Add `blood-schema` directly from GitHub:
 
 ```sh
-blood pkg add github:abaciarda/blood-schema@v0.2.0
+blood pkg add github:abaciarda/blood-schema@v0.3.0
 ```
 
 Or declare it manually in your `package.blood`:
@@ -39,7 +39,7 @@ Package {
             name: "schema"
             source: .Git {
                 url: "https://github.com/abaciarda/blood-schema"
-                tag: "v0.2.0"
+                tag: "v0.3.0"
             }
         }
     ]
@@ -105,8 +105,13 @@ Example error JSON returned by `res.to_json()`:
 | `schema.literal_float(v)` | Matches an exact JSON number (`f64`, no coercion) |
 | `schema.literal_bool(v)` | Matches an exact JSON boolean (no coercion) |
 | `schema.enum_str(values)` | Shorthand for `schema.string().one_of(values)` |
+| `schema.any()` | Matches any valid JSON value (`null`, scalar, array, or object); still requires key presence unless `.optional()` |
+| `schema.null_only()` | Matches only JSON `null` (useful standalone, in arrays, and in unions) |
+| `schema.never()` | Rejects every present JSON value including `null` |
 | `schema.array(item)` | Matches JSON arrays whose elements conform to `item` |
+| `schema.tuple()` / `schema.tuple_of(items)` | Matches fixed-length heterogeneous JSON arrays added via `.item(schema)` (no trailing optional/rest items) |
 | `schema.object()` | Matches JSON objects with ordered `.field(name, schema)` definitions |
+| `schema.record(key, value)` | Matches JSON objects with dynamic keys validated by `StringSchema` (`InvalidKey`) and values by `value` |
 | `schema.union()` / `schema.union_of(variants)` | Matches any alternative schema added with `.or(schema)` without leaking failed branch errors |
 | `schema.validate(s, raw)` | Validates a raw JSON string against any `IntoSchema` value |
 | `s.validate(raw)` | Method form that borrows `s` for reuse across payloads |
@@ -118,6 +123,9 @@ Example error JSON returned by `res.to_json()`:
 | `.min(n)` / `.min_msg(n, msg)` | `string`, `int`, `float`, `array` | Inclusive lower bound (character count for strings, item count for arrays) |
 | `.max(n)` / `.max_msg(n, msg)` | `string`, `int`, `float`, `array` | Inclusive upper bound |
 | `.email()` / `.email_msg(msg)` | `string` | Validates email format without external dependencies |
+| `.uuid()` / `.uuid_msg(msg)` | `string` | Validates RFC UUIDs (versions 1–8, plus nil/max UUIDs) (`InvalidFormat`) |
+| `.datetime()` / `.datetime_msg(msg)` | `string` | Validates UTC ISO 8601 datetimes (`YYYY-MM-DDTHH:MM:SS(.f+)?Z`) including leap years (`InvalidFormat`) |
+| `.refine(check, msg)` | `string` | Runs a custom string predicate (`fn(str) -> bool`) and emits `Custom` on failure (works with external regex matchers) |
 | `.one_of(values)` / `.one_of_msg(values, msg)` | `string` | Validates case-sensitive membership in an allowed string list |
 | `.safe()` / `.safe_msg(msg)` | `int` | Enforces JS safe integer bounds (`[-9007199254740991, 9007199254740991]`), composable with `min`/`max` |
 | `.math()` | `int` | Opt-in mathematical integer mode accepting integral tokens (`1.0`, `1e2`) while rejecting fractions (`1.5`, `1e-2`) |
@@ -126,14 +134,15 @@ Example error JSON returned by `res.to_json()`:
 | `.refine(check, msg)` | `object` | Runs a cross-field predicate (`fn(std.json.DocNode) -> bool`) and emits `Custom` at the object path on failure |
 | `.refine_field(field, check, msg)` | `object` | Runs a cross-field predicate and attaches a `Custom` error at the named child field path while keeping unrelated field errors |
 | `.or(schema)` | `union` | Appends an alternative schema variant to the union |
+| `.item(schema)` | `tuple` | Appends a positional schema item to the tuple |
 | `.optional()` | All schemas | Allows the field key to be omitted from its parent object |
-| `.nullable()` | All schemas | Allows the JSON value to be `null` |
-| `.type_msg(msg)` | All schemas | Overrides the error message for type mismatches and unexpected `null` |
+| `.nullable()` | All schemas except `any`, `null_only`, `never` | Allows the JSON value to be `null` |
+| `.type_msg(msg)` | All schemas except `any` | Overrides the error message for type mismatches and unexpected `null` |
 | `.field(name, schema)` | `object` | Adds a named field definition to the object schema |
 
 ### Result & Error Types
 
-- `ErrorCode`: `InvalidJson`, `InvalidType`, `Required`, `TooSmall`, `TooBig`, `InvalidEmail`, `UnrecognizedKey`, `InvalidLiteral`, `InvalidEnum`, `InvalidUnion`, `Custom`
+- `ErrorCode`: `InvalidJson`, `InvalidType`, `Required`, `TooSmall`, `TooBig`, `InvalidEmail`, `InvalidFormat`, `UnrecognizedKey`, `InvalidKey`, `InvalidLiteral`, `InvalidEnum`, `InvalidUnion`, `Custom`
 - `PathSegment`: `Key(str)` | `Index(u64)`
 - `ValidationError`: `{ path: str, path_segments: Vec<PathSegment>, code: ErrorCode, message: str }`
   - `.segments() -> Vec<PathSegment>`

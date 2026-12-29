@@ -5,6 +5,9 @@ pub struct StringSchema {
     pub max_len: Option<U64Bound> = .None,
     pub email_rule: EmailRule = EmailRule {},
     pub enum_rule: EnumRule = EnumRule {},
+    pub uuid_rule: UuidRule = UuidRule {},
+    pub datetime_rule: DatetimeRule = DatetimeRule {},
+    pub refinements: Vec<StringRefinement> = [],
     pub is_optional: bool = false,
     pub is_nullable: bool = false,
     pub type_message: Option<str> = .None,
@@ -58,6 +61,49 @@ pub fn StringSchema.one_of_msg(
     StringSchema {
         enum_rule: EnumRule { enabled: true, values, message: .Some(msg.clone()) },
         ..s
+    }
+}
+
+pub fn StringSchema.uuid(move s: StringSchema) -> StringSchema {
+    StringSchema { uuid_rule: UuidRule { enabled: true }, ..s }
+}
+
+pub fn StringSchema.uuid_msg(move s: StringSchema, msg: str) -> StringSchema {
+    StringSchema {
+        uuid_rule: UuidRule { enabled: true, message: .Some(msg.clone()) },
+        ..s
+    }
+}
+
+pub fn StringSchema.datetime(move s: StringSchema) -> StringSchema {
+    StringSchema { datetime_rule: DatetimeRule { enabled: true }, ..s }
+}
+
+pub fn StringSchema.datetime_msg(move s: StringSchema, msg: str) -> StringSchema {
+    StringSchema {
+        datetime_rule: DatetimeRule { enabled: true, message: .Some(msg.clone()) },
+        ..s
+    }
+}
+
+pub fn StringSchema.refine(
+    move s: StringSchema,
+    check: fn(str) -> bool,
+    msg: str,
+) -> StringSchema {
+    let refinements = s.refinements
+    refinements.push(StringRefinement { check, message: msg.clone() })
+    StringSchema {
+        min_len: s.min_len,
+        max_len: s.max_len,
+        email_rule: s.email_rule,
+        enum_rule: s.enum_rule,
+        uuid_rule: s.uuid_rule,
+        datetime_rule: s.datetime_rule,
+        refinements,
+        is_optional: s.is_optional,
+        is_nullable: s.is_nullable,
+        type_message: s.type_message,
     }
 }
 
@@ -221,4 +267,39 @@ pub fn LiteralSchema.type_msg(move s: LiteralSchema, msg: str) -> LiteralSchema 
 
 pub fn LiteralSchema.literal_msg(move s: LiteralSchema, msg: str) -> LiteralSchema {
     LiteralSchema { literal_message: .Some(msg.clone()), ..s }
+}
+
+@derive(Copy)
+pub struct AnySchema {
+    pub is_optional: bool = false,
+}
+
+pub fn AnySchema.optional(move s: AnySchema) -> AnySchema {
+    AnySchema { is_optional: true, ..s }
+}
+
+pub struct NullSchema {
+    pub is_optional: bool = false,
+    pub type_message: Option<str> = .None,
+}
+
+pub fn NullSchema.optional(move s: NullSchema) -> NullSchema {
+    NullSchema { is_optional: true, ..s }
+}
+
+pub fn NullSchema.type_msg(move s: NullSchema, msg: str) -> NullSchema {
+    NullSchema { type_message: .Some(msg.clone()), ..s }
+}
+
+pub struct NeverSchema {
+    pub is_optional: bool = false,
+    pub type_message: Option<str> = .None,
+}
+
+pub fn NeverSchema.optional(move s: NeverSchema) -> NeverSchema {
+    NeverSchema { is_optional: true, ..s }
+}
+
+pub fn NeverSchema.type_msg(move s: NeverSchema, msg: str) -> NeverSchema {
+    NeverSchema { type_message: .Some(msg.clone()), ..s }
 }

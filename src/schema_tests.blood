@@ -1,7 +1,7 @@
 namespace schema
 
-test "library version is 0.2.0" {
-    assert version() == "0.2.0"
+test "library version is 0.3.0" {
+    assert version() == "0.3.0"
 }
 
 test "validation result success helpers" {
@@ -557,4 +557,141 @@ test "mathematical integer rule accepts 1.0 and 1e2 while rejecting fractions" {
     assert safe_math.validate("1e2").is_ok()
     assert safe_math.validate("1e30").errors[0].code == .InvalidType
     assert safe_math.validate("9007199254740992").errors[0].code == .TooBig
+}
+
+test "any, null_only, and never schemas handle null, scalars, and presence" {
+    // any() accepts every valid JSON value and rejects malformed JSON
+    assert any().validate("null").is_ok()
+    assert any().validate("true").is_ok()
+    assert any().validate("42").is_ok()
+    assert any().validate("\"hi\"").is_ok()
+    assert any().validate("[1,{\"a\":2}]").is_ok()
+    assert any().validate("{bad").errors[0].code == .InvalidJson
+
+    // Required any() field accepts null, rejects missing key; optional allows omission
+    let req_any = object().field("data", any())
+    assert req_any.validate(r#"{"data":null}"#).is_ok()
+    assert req_any.validate(r#"{}"#).errors_for_path("data")[0].code == .Required
+    let opt_any = object().field("data", any().optional())
+    assert opt_any.validate(r#"{}"#).is_ok()
+
+    // null_only() accepts only JSON null, standalone, in arrays, and in unions
+    assert null_only().validate("null").is_ok()
+    assert null_only().validate("\"x\"").errors[0].code == .InvalidType
+    assert null_only().validate("0").errors[0].code == .InvalidType
+    assert array(null_only()).validate("[null,null]").is_ok()
+    assert array(null_only()).validate("[null,1]").errors_for_path("[1]")[0].code == .InvalidType
+    let null_or_int = union().or(null_only()).or(int())
+    assert null_or_int.validate("null").is_ok()
+    assert null_or_int.validate("7").is_ok()
+    assert null_or_int.validate("\"x\"").errors[0].code == .InvalidUnion
+
+    // never() rejects every present value including null; array(never()) accepts only []
+    let never_null = never().validate("null")
+    assert never_null.errors[0].code == .InvalidType
+    assert never_null.errors[0].message == "Value is not allowed"
+    assert never().type_msg("nope").validate("null").errors[0].message == "nope"
+    assert never().validate("1").errors[0].code == .InvalidType
+    assert array(never()).validate("[]").is_ok()
+    assert array(never()).validate("[null]").errors_for_path("[0]")[0].code == .InvalidType
+}
+
+test "record schema validates dynamic keys, constrained keys, and preserves segments" {
+    let rec = record(string(), array(string()))
+    assert rec.validate("{}").is_ok()
+    assert rec.validate(r#"{"a.b":["x"]}"#).is_ok()
+
+    let bad_val = rec.validate(r#"{"a.b":["x",2]}"#)
+    assert bad_val.error_count() == 1
+    assert bad_val.errors[0].code == .InvalidType
+    assert bad_val.errors[0].segments() == [.Key("a.b"), .Index(1)]
+
+    // Constrained key schema emits InvalidKey at the key segment
+    let constrained = record(string().min(2).one_of(["ok", "go"]), int().min(1))
+    assert constrained.validate(r#"{"ok":1,"go":2}"#).is_ok()
+    let bad_key = constrained.validate(r#"{"x":1}"#)
+    assert bad_key.error_count() == 2
+    assert bad_key.errors[0].code == .InvalidKey
+    assert bad_key.errors[0].segments() == [.Key("x")]
+    assert bad_key.errors[1].code == .InvalidKey
+}
+
+test "tuple schema validates fixed heterogeneous items and reports failing indices" {
+    let tup = tuple().item(string()).item(float())
+    assert tup.validate(r#"["x",2]"#).is_ok()
+    assert tup.validate(r#"["x",2.5]"#).is_ok()
+
+    // Reversed types
+    let rev = tup.validate(r#"[2,"x"]"#)
+    assert rev.error_count() == 2
+    assert rev.errors_for_path("[0]")[0].code == .InvalidType
+    assert rev.errors_for_path("[0]")[0].segments() == [.Index(0)]
+    assert rev.errors_for_path("[1]")[0].code == .InvalidType
+    assert rev.errors_for_path("[1]")[0].segments() == [.Index(1)]
+
+    // Too short
+    let short_res = tup.validate(r#"["x"]"#)
+    assert short_res.error_count() == 1
+    assert short_res.errors_for_path("[1]")[0].code == .Required
+
+    // Too long
+    let extra_res = tup.validate(r#"["x",2,true]"#)
+    assert extra_res.error_count() == 1
+    assert extra_res.errors_for_path("[2]")[0].code == .TooBig
+    assert extra_res.errors_for_path("[2]")[0].segments() == [.Index(2)]
+}
+
+priv fn is_ascii_ident(s: str) -> bool {
+    let n = s.len()
+    if n == 0 {
+        return false
+    }
+    let first = s.byte(0)
+    let first_ok = (first >= 'A' && first <= 'Z') || (first >= 'a' && first <= 'z')
+    if !first_ok {
+        return false
+    }
+    for i in 1..n {
+        let b = s.byte(i)
+        let ok = (b >= 'A' && b <= 'Z') || (b >= 'a' && b <= 'z') || (b >= '0' && b <= '9')
+        if !ok {
+            return false
+        }
+    }
+    true
+}
+
+test "string refine, uuid, and UTC ISO datetime validate formats accurately" {
+    // String predicate hook
+    let ident = string().refine(is_ascii_ident, "must be alphanumeric identifier")
+    assert ident.validate("\"A9\"").is_ok()
+    assert ident.validate("\"9A\"").errors[0].code == .Custom
+    assert ident.validate("\"9A\"").errors[0].message == "must be alphanumeric identifier"
+    assert ident.validate("\"A-\"").errors[0].code == .Custom
+
+    // UUID (RFC versions 1-8 + nil + max)
+    let id = string().uuid()
+    assert id.validate("\"550e8400-e29b-41d4-a716-446655440000\"").is_ok()
+    assert id.validate("\"00000000-0000-0000-0000-000000000000\"").is_ok()
+    assert id.validate("\"ffffffff-ffff-ffff-ffff-ffffffffffff\"").is_ok()
+    assert id.validate("\"550e8400-e29b-41d4-a716-44665544000\"").errors[0].code == .InvalidFormat
+    assert id.validate("\"550e8400e29b41d4a716446655440000\"").errors[0].code == .InvalidFormat
+    assert id.validate("\"550e8400-e29b-01d4-a716-446655440000\"").errors[0].code == .InvalidFormat
+    assert id.validate("\"550e8400-e29b-41d4-0716-446655440000\"").errors[0].code == .InvalidFormat
+    assert string().uuid_msg("bad id").validate("\"nope\"").errors[0].message == "bad id"
+
+    // UTC ISO datetime (leap year + timezone + year range 0000..9999)
+    let ts = string().datetime()
+    assert ts.validate("\"2024-02-29T12:30:00Z\"").is_ok()
+    assert ts.validate("\"2000-02-29T00:00:00Z\"").is_ok()
+    assert ts.validate("\"2024-02-29T12:30:00.123456Z\"").is_ok()
+    assert ts.validate("\"9999-12-31T23:59:59Z\"").is_ok()
+    assert ts.validate("\"1900-02-29T00:00:00Z\"").errors[0].code == .InvalidFormat
+    assert ts.validate("\"2023-02-29T12:30:00Z\"").errors[0].code == .InvalidFormat
+    assert ts.validate("\"2024-02-29T12:30:00\"").errors[0].code == .InvalidFormat
+    assert ts.validate("\"2024-02-29t12:30:00z\"").errors[0].code == .InvalidFormat
+    assert ts.validate("\"2024-02-29T23:59:60Z\"").errors[0].code == .InvalidFormat
+    assert ts.validate("\"2024-02-29T12:30:00.Z\"").errors[0].code == .InvalidFormat
+    assert ts.validate("\"2024-02-29T12:30:00.1aZ\"").errors[0].code == .InvalidFormat
+    assert string().datetime_msg("bad ts").validate("\"nope\"").errors[0].message == "bad ts"
 }
