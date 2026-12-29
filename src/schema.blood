@@ -48,6 +48,14 @@ pub fn object() -> ObjectSchema {
     ObjectSchema {}
 }
 
+pub fn union() -> UnionSchema {
+    UnionSchema {}
+}
+
+pub fn union_of(move variants: Vec<Schema>) -> UnionSchema {
+    UnionSchema { variants }
+}
+
 pub fn validate<S: IntoSchema>(move s: S, raw: str) -> ValidationResult {
     validate_json(s.into_schema(), raw)
 }
@@ -81,5 +89,9 @@ pub fn ArraySchema.validate(s: ArraySchema, raw: str) -> ValidationResult {
 }
 
 pub fn ObjectSchema.validate(s: ObjectSchema, raw: str) -> ValidationResult {
+    validate_json(s.clone().into_schema(), raw)
+}
+
+pub fn UnionSchema.validate(s: UnionSchema, raw: str) -> ValidationResult {
     validate_json(s.clone().into_schema(), raw)
 }

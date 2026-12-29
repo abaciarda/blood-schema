@@ -13,7 +13,8 @@ pub fn validate_json(s: Schema, raw: str) -> ValidationResult {
         }
     }
     let errs: Vec<ValidationError> = []
-    validate_node(s, doc.root(), "", mut errs)
+    let segments: Vec<PathSegment> = []
+    validate_node(s, doc.root(), mut segments, mut errs)
     ValidationResult.from_errors(move errs)
 }
 
@@ -26,10 +27,25 @@ priv fn is_integer_raw(raw: [u8]) -> bool {
     true
 }
 
+priv fn pop_segment(mut segments: Vec<PathSegment>) {
+    if segments.len() > 0 {
+        segments.truncate(segments.len() - 1)
+    }
+}
+
+priv fn push_error(
+    segments: Vec<PathSegment>,
+    code: ErrorCode,
+    msg: str,
+    mut errors: Vec<ValidationError>,
+) {
+    errors.push(ValidationError.with_segments(segments.clone(), code, msg))
+}
+
 priv fn validate_node(
     s: Schema,
     node: std.json.DocNode,
-    path: str,
+    mut segments: Vec<PathSegment>,
     mut errors: Vec<ValidationError>,
 ) {
     if node.is_null() {
@@ -37,41 +53,41 @@ priv fn validate_node(
             return
         }
         let msg = resolve_message(s.type_message(), "Expected non-null value, got null")
-        errors.push(ValidationError.new(path, .InvalidType, msg))
+        push_error(segments, .InvalidType, msg, mut errors)
         return
     }
     match s {
         .Str(ss) => {
             if node.as_str() is .Some(val) {
-                check_string_rules(val, ss.min_len, ss.max_len, ss.email_rule, path, mut errors)
-                check_enum_rule(val, ss.enum_rule, path, mut errors)
+                check_string_rules_at(val, ss.min_len, ss.max_len, ss.email_rule, "", segments, mut errors)
+                check_enum_rule_at(val, ss.enum_rule, "", segments, mut errors)
             } else {
                 let msg = resolve_message(ss.type_message, "Expected string")
-                errors.push(ValidationError.new(path, .InvalidType, msg))
+                push_error(segments, .InvalidType, msg, mut errors)
             }
         }
         .Int(is) => {
             if node.is_number() && is_integer_raw(node.raw_bytes()) {
                 if node.as_i64() is .Some(val) {
-                    check_int_rules(val, is.min_val, is.max_val, path, mut errors)
+                    check_int_rules_at(val, is.min_val, is.max_val, "", segments, mut errors)
                     return
                 }
             }
             let msg = resolve_message(is.type_message, "Expected integer")
-            errors.push(ValidationError.new(path, .InvalidType, msg))
+            push_error(segments, .InvalidType, msg, mut errors)
         }
         .Float(fs) => {
             if node.as_f64() is .Some(val) {
-                check_float_rules(val, fs.min_val, fs.max_val, path, mut errors)
+                check_float_rules_at(val, fs.min_val, fs.max_val, "", segments, mut errors)
             } else {
                 let msg = resolve_message(fs.type_message, "Expected number")
-                errors.push(ValidationError.new(path, .InvalidType, msg))
+                push_error(segments, .InvalidType, msg, mut errors)
             }
         }
         .Bool(bs) => {
             if !node.is_bool() {
                 let msg = resolve_message(bs.type_message, "Expected boolean")
-                errors.push(ValidationError.new(path, .InvalidType, msg))
+                push_error(segments, .InvalidType, msg, mut errors)
             }
         }
         .Literal(ls) => {
@@ -83,14 +99,14 @@ priv fn validate_node(
                                 ls.literal_message,
                                 "Expected literal \"${expected}\"",
                             )
-                            errors.push(ValidationError.new(path, .InvalidLiteral, msg))
+                            push_error(segments, .InvalidLiteral, msg, mut errors)
                         }
                     } else {
                         let msg = resolve_message(
                             ls.type_message,
                             "Expected string literal \"${expected}\"",
                         )
-                        errors.push(ValidationError.new(path, .InvalidType, msg))
+                        push_error(segments, .InvalidType, msg, mut errors)
                     }
                 }
                 .Int(expected) => {
@@ -101,7 +117,7 @@ priv fn validate_node(
                                     ls.literal_message,
                                     "Expected literal ${expected}",
                                 )
-                                errors.push(ValidationError.new(path, .InvalidLiteral, msg))
+                                push_error(segments, .InvalidLiteral, msg, mut errors)
                             }
                             return
                         }
@@ -110,7 +126,7 @@ priv fn validate_node(
                         ls.type_message,
                         "Expected integer literal ${expected}",
                     )
-                    errors.push(ValidationError.new(path, .InvalidType, msg))
+                    push_error(segments, .InvalidType, msg, mut errors)
                 }
                 .Float(expected) => {
                     if node.as_f64() is .Some(val) {
@@ -119,14 +135,14 @@ priv fn validate_node(
                                 ls.literal_message,
                                 "Expected literal ${expected}",
                             )
-                            errors.push(ValidationError.new(path, .InvalidLiteral, msg))
+                            push_error(segments, .InvalidLiteral, msg, mut errors)
                         }
                     } else {
                         let msg = resolve_message(
                             ls.type_message,
                             "Expected number literal ${expected}",
                         )
-                        errors.push(ValidationError.new(path, .InvalidType, msg))
+                        push_error(segments, .InvalidType, msg, mut errors)
                     }
                 }
                 .Bool(expected) => {
@@ -136,14 +152,14 @@ priv fn validate_node(
                                 ls.literal_message,
                                 "Expected literal ${expected}",
                             )
-                            errors.push(ValidationError.new(path, .InvalidLiteral, msg))
+                            push_error(segments, .InvalidLiteral, msg, mut errors)
                         }
                     } else {
                         let msg = resolve_message(
                             ls.type_message,
                             "Expected boolean literal ${expected}",
                         )
-                        errors.push(ValidationError.new(path, .InvalidType, msg))
+                        push_error(segments, .InvalidType, msg, mut errors)
                     }
                 }
             }
@@ -151,7 +167,7 @@ priv fn validate_node(
         .Array(arr) => {
             if !node.is_array() {
                 let msg = resolve_message(arr.type_message, "Expected array")
-                errors.push(ValidationError.new(path, .InvalidType, msg))
+                push_error(segments, .InvalidType, msg, mut errors)
                 return
             }
             let len = node.len()
@@ -161,7 +177,7 @@ priv fn validate_node(
                         bound.message,
                         "Array must contain at least ${bound.limit} items",
                     )
-                    errors.push(ValidationError.new(path, .TooSmall, msg))
+                    push_error(segments, .TooSmall, msg, mut errors)
                 }
             }
             if arr.max_len is .Some(bound) {
@@ -170,15 +186,16 @@ priv fn validate_node(
                         bound.message,
                         "Array must contain at most ${bound.limit} items",
                     )
-                    errors.push(ValidationError.new(path, .TooBig, msg))
+                    push_error(segments, .TooBig, msg, mut errors)
                 }
             }
             let it = node.elems()
             let idx: u64 = 0
             loop () {
                 if it.next(node) is .Some(elem) {
-                    let item_path = join_index_path(path, idx)
-                    validate_node(arr.item.view(), elem, item_path, mut errors)
+                    segments.push(.Index(idx))
+                    validate_node(arr.item.view(), elem, mut segments, mut errors)
+                    pop_segment(mut segments)
                     idx += 1
                     continue()
                 }
@@ -188,18 +205,19 @@ priv fn validate_node(
         .Object(obj) => {
             if !node.is_object() {
                 let msg = resolve_message(obj.type_message, "Expected object")
-                errors.push(ValidationError.new(path, .InvalidType, msg))
+                push_error(segments, .InvalidType, msg, mut errors)
                 return
             }
             for f in obj.fields {
-                let child_path = join_field_path(path, f.name)
+                segments.push(.Key(f.name.clone()))
                 if node.get(f.name) is .Some(child_node) {
-                    validate_node(f.schema, child_node, child_path, mut errors)
+                    validate_node(f.schema, child_node, mut segments, mut errors)
                 } else {
                     if !f.schema.is_optional() {
-                        errors.push(ValidationError.new(child_path, .Required, "Field is required"))
+                        push_error(segments, .Required, "Field is required", mut errors)
                     }
                 }
+                pop_segment(mut segments)
             }
             if obj.is_strict {
                 let it = node.fields()
@@ -214,18 +232,42 @@ priv fn validate_node(
                             false
                         }
                         if !known {
-                            let extra_path = join_field_path(path, key)
+                            segments.push(.Key(key.clone()))
                             let msg = resolve_message(
                                 obj.strict_message,
                                 "Unrecognized key: '${key}'",
                             )
-                            errors.push(ValidationError.new(extra_path, .UnrecognizedKey, msg))
+                            push_error(segments, .UnrecognizedKey, msg, mut errors)
+                            pop_segment(mut segments)
                         }
                         continue()
                     }
                     break
                 }
             }
+            for r in obj.refinements {
+                let pred = r.check
+                if !pred(node) {
+                    if r.field is .Some(target_field) {
+                        segments.push(.Key(target_field.clone()))
+                        push_error(segments, .Custom, r.message, mut errors)
+                        pop_segment(mut segments)
+                    } else {
+                        push_error(segments, .Custom, r.message, mut errors)
+                    }
+                }
+            }
+        }
+        .Union(u) => {
+            for variant in u.variants {
+                let branch_errs: Vec<ValidationError> = []
+                validate_node(variant, node, mut segments, mut branch_errs)
+                if branch_errs.len() == 0 {
+                    return
+                }
+            }
+            let msg = resolve_message(u.type_message, "Value did not match any union variant")
+            push_error(segments, .InvalidUnion, msg, mut errors)
         }
     }
 }

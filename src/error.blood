@@ -11,12 +11,20 @@ pub enum ErrorCode {
     UnrecognizedKey,
     InvalidLiteral,
     InvalidEnum,
+    InvalidUnion,
     Custom,
+}
+
+@derive(Eq, Show, std.Json)
+pub enum PathSegment {
+    Key(str),
+    Index(u64),
 }
 
 @derive(Eq, Show, std.Json)
 pub struct ValidationError {
     pub path: str,
+    pub path_segments: Vec<PathSegment> = [],
     pub code: ErrorCode,
     pub message: str,
 }
@@ -24,9 +32,43 @@ pub struct ValidationError {
 pub fn ValidationError.new(path: str, code: ErrorCode, message: str) -> ValidationError {
     ValidationError {
         path: path.clone(),
+        path_segments: [],
         code,
         message: message.clone(),
     }
+}
+
+pub fn ValidationError.with_segments(
+    move segments: Vec<PathSegment>,
+    code: ErrorCode,
+    message: str,
+) -> ValidationError {
+    let path = format_path(segments)
+    ValidationError {
+        path,
+        path_segments: segments,
+        code,
+        message: message.clone(),
+    }
+}
+
+pub fn ValidationError.segments(e: ValidationError) -> Vec<PathSegment> {
+    e.path_segments.clone()
+}
+
+pub fn format_path(segments: Vec<PathSegment>) -> str {
+    let out: str = ""
+    for seg in segments {
+        match seg {
+            .Key(k) => {
+                out = join_field_path(out, k)
+            }
+            .Index(idx) => {
+                out = join_index_path(out, idx)
+            }
+        }
+    }
+    out
 }
 
 @derive(Eq, Show, std.Json)

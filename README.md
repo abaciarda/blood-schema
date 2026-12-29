@@ -11,9 +11,9 @@ Zero-dependency, Zod-inspired schema validation library for the **Blood** progra
 
 ## Features
 
-- **Primitives & containers:** `string()`, `int()`, `float()`, `bool()`, `literal_str()`, `literal_int()`, `literal_float()`, `literal_bool()`, `enum_str()`, `array(item)`, `object()` (arbitrarily nested)
-- **Built-in rules & modifiers:** `min`, `max`, `email`, `one_of`, `strict`, `optional`, `nullable`, and custom messages (`min_msg`, `max_msg`, `email_msg`, `one_of_msg`, `strict_msg`, `literal_msg`, `type_msg`)
-- **Full multi-error collection:** Never aborts on the first failure; returns all violations with structured `path`, `code`, and `message` fields
+- **Primitives & containers:** `string()`, `int()`, `float()`, `bool()`, `literal_str()`, `literal_int()`, `literal_float()`, `literal_bool()`, `enum_str()`, `array(item)`, `object()`, `union()` (arbitrarily nested)
+- **Built-in rules & modifiers:** `min`, `max`, `email`, `one_of`, `strict`, `refine`, `refine_field`, `optional`, `nullable`, and custom messages (`min_msg`, `max_msg`, `email_msg`, `one_of_msg`, `strict_msg`, `literal_msg`, `type_msg`)
+- **Full multi-error collection:** Never aborts on the first failure; returns all violations with display `path`, structured `path_segments`, `code`, and `message` fields
 - **JSON-ready output:** `ErrorCode`, `ValidationError`, and `ValidationResult` derive `std.Json` (`res.to_json()`)
 - **Strict integer checks:** Rejects floating-point tokens (`3.14`) and scientific notation (`1e2`) for `int()`
 - **Unicode-aware string lengths:** Counts Unicode scalar values (`s.chars()`), not raw UTF-8 byte lengths
@@ -105,6 +105,7 @@ Example error JSON returned by `res.to_json()`:
 | `schema.enum_str(values)` | Shorthand for `schema.string().one_of(values)` |
 | `schema.array(item)` | Matches JSON arrays whose elements conform to `item` |
 | `schema.object()` | Matches JSON objects with ordered `.field(name, schema)` definitions |
+| `schema.union()` / `schema.union_of(variants)` | Matches any alternative schema added with `.or(schema)` without leaking failed branch errors |
 | `schema.validate(s, raw)` | Validates a raw JSON string against any `IntoSchema` value |
 | `s.validate(raw)` | Method form that borrows `s` for reuse across payloads |
 
@@ -118,6 +119,9 @@ Example error JSON returned by `res.to_json()`:
 | `.one_of(values)` / `.one_of_msg(values, msg)` | `string` | Validates case-sensitive membership in an allowed string list |
 | `.literal_msg(msg)` | `literal` | Overrides the error message when a scalar value does not match the expected literal |
 | `.strict()` / `.strict_msg(msg)` | `object` | Rejects unknown keys on the object (reports `UnrecognizedKey` at each extra key path) |
+| `.refine(check, msg)` | `object` | Runs a cross-field predicate (`fn(std.json.DocNode) -> bool`) and emits `Custom` at the object path on failure |
+| `.refine_field(field, check, msg)` | `object` | Runs a cross-field predicate and attaches a `Custom` error at the named child field path while keeping unrelated field errors |
+| `.or(schema)` | `union` | Appends an alternative schema variant to the union |
 | `.optional()` | All schemas | Allows the field key to be omitted from its parent object |
 | `.nullable()` | All schemas | Allows the JSON value to be `null` |
 | `.type_msg(msg)` | All schemas | Overrides the error message for type mismatches and unexpected `null` |
@@ -125,8 +129,10 @@ Example error JSON returned by `res.to_json()`:
 
 ### Result & Error Types
 
-- `ErrorCode`: `InvalidJson`, `InvalidType`, `Required`, `TooSmall`, `TooBig`, `InvalidEmail`, `UnrecognizedKey`, `InvalidLiteral`, `InvalidEnum`, `Custom`
-- `ValidationError`: `{ path: str, code: ErrorCode, message: str }`
+- `ErrorCode`: `InvalidJson`, `InvalidType`, `Required`, `TooSmall`, `TooBig`, `InvalidEmail`, `UnrecognizedKey`, `InvalidLiteral`, `InvalidEnum`, `InvalidUnion`, `Custom`
+- `PathSegment`: `Key(str)` | `Index(u64)`
+- `ValidationError`: `{ path: str, path_segments: Vec<PathSegment>, code: ErrorCode, message: str }`
+  - `.segments() -> Vec<PathSegment>`
 - `ValidationResult`: `{ ok: bool, errors: Vec<ValidationError> }`
   - `.is_ok() -> bool`
   - `.is_err() -> bool`

@@ -387,3 +387,129 @@ test "string enum membership validates case-sensitively and reports allowed valu
     assert bad_role.errors[0].code == .InvalidEnum
     assert bad_role.errors[0].message == "invalid role"
 }
+
+test "structured error paths distinguish literal dots and indices" {
+    let flat_dot = object().field("a.b", int().min(10))
+    let nested_dot = object().field("a", object().field("b", int().min(10)))
+
+    let flat_res = flat_dot.validate(r#"{"a.b":1}"#)
+    let nested_res = nested_dot.validate(r#"{"a":{"b":1}}"#)
+
+    // Display path stays identical for compatibility
+    assert flat_res.errors[0].path == "a.b"
+    assert nested_res.errors[0].path == "a.b"
+
+    // Structured segments distinguish them losslessly
+    let flat_segs = flat_res.errors[0].segments()
+    let nested_segs = nested_res.errors[0].segments()
+    assert flat_segs.len() == 1
+    assert flat_segs[0] == .Key("a.b")
+    assert nested_segs.len() == 2
+    assert nested_segs[0] == .Key("a")
+    assert nested_segs[1] == .Key("b")
+
+    // Array index 0 vs object key "0" vs literal key "[0]"
+    let arr_res = array(int().min(10)).validate("[1]")
+    let key0_res = object().field("0", int().min(10)).validate(r#"{"0":1}"#)
+    let bracket_key_res = object().field("[0]", int().min(10)).validate(r#"{"[0]":1}"#)
+
+    assert arr_res.errors[0].segments() == [.Index(0)]
+    assert key0_res.errors[0].segments() == [.Key("0")]
+    assert bracket_key_res.errors[0].segments() == [.Key("[0]")]
+    assert arr_res.errors[0].path == "[0]"
+    assert bracket_key_res.errors[0].path == "[0]"
+}
+
+test "union schemas accept matching branch without leaking errors" {
+    let str_or_int = union().or(string().min(2)).or(int().min(10))
+
+    // First branch passes
+    assert str_or_int.validate("\"item\"").is_ok()
+    // First branch fails, second branch passes -> no leaked errors
+    let second_ok = str_or_int.validate("42")
+    assert second_ok.is_ok()
+    assert second_ok.error_count() == 0
+
+    // Non-matching types fail with InvalidUnion
+    let bool_res = str_or_int.validate("false")
+    assert bool_res.error_count() == 1
+    assert bool_res.errors[0].code == .InvalidUnion
+
+    let obj_res = str_or_int.validate("{}")
+    assert obj_res.error_count() == 1
+    assert obj_res.errors[0].code == .InvalidUnion
+
+    // Matching type but failing inner rule on all branches fails cleanly
+    assert str_or_int.validate("\"a\"").errors[0].code == .InvalidUnion
+    assert str_or_int.validate("5").errors[0].code == .InvalidUnion
+
+    // Inside an object field with discriminated object variants and custom message
+    let event_schema = object().field(
+        "payload",
+        union()
+            .or(object().field("kind", literal_str("a")).field("v", int()))
+            .or(object().field("kind", literal_str("b")).field("v", string()))
+            .type_msg("invalid payload"),
+    )
+    assert event_schema.validate(r#"{"payload":{"kind":"a","v":1}}"#).is_ok()
+    assert event_schema.validate(r#"{"payload":{"kind":"b","v":"ok"}}"#).is_ok()
+    let bad_event = event_schema.validate(r#"{"payload":{"kind":"b","v":1}}"#)
+    assert bad_event.error_count() == 1
+    assert bad_event.errors_for_path("payload")[0].code == .InvalidUnion
+    assert bad_event.errors_for_path("payload")[0].message == "invalid payload"
+    assert bad_event.errors_for_path("payload")[0].segments() == [.Key("payload")]
+}
+
+priv fn check_end_gte_start(node: std.json.DocNode) -> bool {
+    if node.get("start") is .Some(s) {
+        if node.get("end") is .Some(e) {
+            if s.as_i64() is .Some(sv) {
+                if e.as_i64() is .Some(ev) {
+                    return ev >= sv
+                }
+            }
+        }
+    }
+    true
+}
+
+test "custom refinement hook validates cross-field rules and retains other errors" {
+    let range_schema = object()
+        .field("label", string().min(2).optional())
+        .field("start", int())
+        .field("end", int())
+        .refine_field("end", check_end_gte_start, "end must be >= start")
+
+    assert range_schema.validate(r#"{"start":3,"end":5}"#).is_ok()
+    assert range_schema.validate(r#"{"start":5,"end":5}"#).is_ok()
+
+    // Cross-field failure attaches Custom error at "end"
+    let bad_range = range_schema.validate(r#"{"start":5,"end":3}"#)
+    assert bad_range.error_count() == 1
+    assert bad_range.errors_for_path("end")[0].code == .Custom
+    assert bad_range.errors_for_path("end")[0].message == "end must be >= start"
+    assert bad_range.errors_for_path("end")[0].segments() == [.Key("end")]
+
+    // Unrelated field errors are retained alongside refinement errors
+    let both_bad = range_schema.validate(r#"{"label":"x","start":5,"end":3}"#)
+    assert both_bad.error_count() == 2
+    assert both_bad.errors_for_path("label")[0].code == .TooSmall
+    assert both_bad.errors_for_path("end")[0].code == .Custom
+
+    // Works inside arrays with full structured path
+    let list_res = array(range_schema).validate(r#"[{"start":1,"end":2},{"start":5,"end":3}]"#)
+    assert list_res.error_count() == 1
+    assert list_res.errors_for_path("[1].end")[0].code == .Custom
+    assert list_res.errors_for_path("[1].end")[0].segments() == [.Index(1), .Key("end")]
+
+    // Object-level refine attaches Custom error at object path
+    let obj_refined = object()
+        .field("start", int())
+        .field("end", int())
+        .refine(check_end_gte_start, "invalid range")
+    let obj_res = obj_refined.validate(r#"{"start":5,"end":3}"#)
+    assert obj_res.error_count() == 1
+    assert obj_res.errors[0].path == ""
+    assert obj_res.errors[0].code == .Custom
+    assert obj_res.errors[0].message == "invalid range"
+}

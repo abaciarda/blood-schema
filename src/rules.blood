@@ -97,6 +97,19 @@ pub fn check_string_rules(
     path: str,
     mut errors: Vec<ValidationError>,
 ) {
+    let empty: Vec<PathSegment> = []
+    check_string_rules_at(s, min_len, max_len, email, path, empty, mut errors)
+}
+
+pub fn check_string_rules_at(
+    s: str,
+    min_len: Option<U64Bound>,
+    max_len: Option<U64Bound>,
+    email: EmailRule,
+    path: str,
+    segments: Vec<PathSegment>,
+    mut errors: Vec<ValidationError>,
+) {
     let len = char_count(s)
     if min_len is .Some(bound) {
         if len < bound.limit {
@@ -104,7 +117,7 @@ pub fn check_string_rules(
                 bound.message,
                 "String must be at least ${bound.limit} characters",
             )
-            errors.push(ValidationError.new(path, .TooSmall, msg))
+            push_rule_error(path, segments, .TooSmall, msg, mut errors)
         }
     }
     if max_len is .Some(bound) {
@@ -113,14 +126,28 @@ pub fn check_string_rules(
                 bound.message,
                 "String must be at most ${bound.limit} characters",
             )
-            errors.push(ValidationError.new(path, .TooBig, msg))
+            push_rule_error(path, segments, .TooBig, msg, mut errors)
         }
     }
     if email.enabled {
         if !is_valid_email(s) {
             let msg = resolve_message(email.message, "Invalid email address")
-            errors.push(ValidationError.new(path, .InvalidEmail, msg))
+            push_rule_error(path, segments, .InvalidEmail, msg, mut errors)
         }
+    }
+}
+
+priv fn push_rule_error(
+    path: str,
+    segments: Vec<PathSegment>,
+    code: ErrorCode,
+    msg: str,
+    mut errors: Vec<ValidationError>,
+) {
+    if segments.len() > 0 {
+        errors.push(ValidationError.with_segments(segments.clone(), code, msg))
+    } else {
+        errors.push(ValidationError.new(path, code, msg))
     }
 }
 
@@ -145,6 +172,17 @@ pub fn check_enum_rule(
     path: str,
     mut errors: Vec<ValidationError>,
 ) {
+    let empty: Vec<PathSegment> = []
+    check_enum_rule_at(s, rule, path, empty, mut errors)
+}
+
+pub fn check_enum_rule_at(
+    s: str,
+    rule: EnumRule,
+    path: str,
+    segments: Vec<PathSegment>,
+    mut errors: Vec<ValidationError>,
+) {
     if rule.enabled {
         let matched = for allowed in rule.values {
             if allowed == s {
@@ -155,7 +193,7 @@ pub fn check_enum_rule(
         }
         if !matched {
             let msg = resolve_message(rule.message, format_enum_message(rule.values))
-            errors.push(ValidationError.new(path, .InvalidEnum, msg))
+            push_rule_error(path, segments, .InvalidEnum, msg, mut errors)
         }
     }
 }
@@ -167,16 +205,28 @@ pub fn check_int_rules(
     path: str,
     mut errors: Vec<ValidationError>,
 ) {
+    let empty: Vec<PathSegment> = []
+    check_int_rules_at(v, min_val, max_val, path, empty, mut errors)
+}
+
+pub fn check_int_rules_at(
+    v: i64,
+    min_val: Option<I64Bound>,
+    max_val: Option<I64Bound>,
+    path: str,
+    segments: Vec<PathSegment>,
+    mut errors: Vec<ValidationError>,
+) {
     if min_val is .Some(bound) {
         if v < bound.limit {
             let msg = resolve_message(bound.message, "Integer must be at least ${bound.limit}")
-            errors.push(ValidationError.new(path, .TooSmall, msg))
+            push_rule_error(path, segments, .TooSmall, msg, mut errors)
         }
     }
     if max_val is .Some(bound) {
         if v > bound.limit {
             let msg = resolve_message(bound.message, "Integer must be at most ${bound.limit}")
-            errors.push(ValidationError.new(path, .TooBig, msg))
+            push_rule_error(path, segments, .TooBig, msg, mut errors)
         }
     }
 }
@@ -188,16 +238,28 @@ pub fn check_float_rules(
     path: str,
     mut errors: Vec<ValidationError>,
 ) {
+    let empty: Vec<PathSegment> = []
+    check_float_rules_at(v, min_val, max_val, path, empty, mut errors)
+}
+
+pub fn check_float_rules_at(
+    v: f64,
+    min_val: Option<F64Bound>,
+    max_val: Option<F64Bound>,
+    path: str,
+    segments: Vec<PathSegment>,
+    mut errors: Vec<ValidationError>,
+) {
     if min_val is .Some(bound) {
         if v < bound.limit {
             let msg = resolve_message(bound.message, "Number must be at least ${bound.limit}")
-            errors.push(ValidationError.new(path, .TooSmall, msg))
+            push_rule_error(path, segments, .TooSmall, msg, mut errors)
         }
     }
     if max_val is .Some(bound) {
         if v > bound.limit {
             let msg = resolve_message(bound.message, "Number must be at most ${bound.limit}")
-            errors.push(ValidationError.new(path, .TooBig, msg))
+            push_rule_error(path, segments, .TooBig, msg, mut errors)
         }
     }
 }

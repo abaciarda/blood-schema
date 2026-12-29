@@ -5,6 +5,12 @@ pub struct FieldDef {
     pub schema: Schema,
 }
 
+pub struct Refinement {
+    pub check: fn(std.json.DocNode) -> bool,
+    pub field: Option<str> = .None,
+    pub message: str,
+}
+
 pub struct ArraySchema {
     pub item: Box<Schema>,
     pub min_len: Option<U64Bound> = .None,
@@ -50,6 +56,7 @@ pub fn ArraySchema.type_msg(move a: ArraySchema, msg: str) -> ArraySchema {
 
 pub struct ObjectSchema {
     pub fields: Vec<FieldDef> = [],
+    pub refinements: Vec<Refinement> = [],
     pub is_strict: bool = false,
     pub strict_message: Option<str> = .None,
     pub is_optional: bool = false,
@@ -66,6 +73,44 @@ pub fn ObjectSchema.field<S: IntoSchema>(
     fields.push(FieldDef { name: name.clone(), schema: s.into_schema() })
     ObjectSchema {
         fields,
+        refinements: o.refinements,
+        is_strict: o.is_strict,
+        strict_message: o.strict_message,
+        is_optional: o.is_optional,
+        is_nullable: o.is_nullable,
+        type_message: o.type_message,
+    }
+}
+
+pub fn ObjectSchema.refine(
+    move o: ObjectSchema,
+    check: fn(std.json.DocNode) -> bool,
+    msg: str,
+) -> ObjectSchema {
+    let refinements = o.refinements
+    refinements.push(Refinement { check, field: .None, message: msg.clone() })
+    ObjectSchema {
+        fields: o.fields,
+        refinements,
+        is_strict: o.is_strict,
+        strict_message: o.strict_message,
+        is_optional: o.is_optional,
+        is_nullable: o.is_nullable,
+        type_message: o.type_message,
+    }
+}
+
+pub fn ObjectSchema.refine_field(
+    move o: ObjectSchema,
+    field: str,
+    check: fn(std.json.DocNode) -> bool,
+    msg: str,
+) -> ObjectSchema {
+    let refinements = o.refinements
+    refinements.push(Refinement { check, field: .Some(field.clone()), message: msg.clone() })
+    ObjectSchema {
+        fields: o.fields,
+        refinements,
         is_strict: o.is_strict,
         strict_message: o.strict_message,
         is_optional: o.is_optional,
@@ -94,6 +139,36 @@ pub fn ObjectSchema.type_msg(move o: ObjectSchema, msg: str) -> ObjectSchema {
     ObjectSchema { type_message: .Some(msg.clone()), ..o }
 }
 
+pub struct UnionSchema {
+    pub variants: Vec<Schema> = [],
+    pub is_optional: bool = false,
+    pub is_nullable: bool = false,
+    pub type_message: Option<str> = .None,
+}
+
+pub fn UnionSchema.or<S: IntoSchema>(move u: UnionSchema, move s: S) -> UnionSchema {
+    let variants = u.variants
+    variants.push(s.into_schema())
+    UnionSchema {
+        variants,
+        is_optional: u.is_optional,
+        is_nullable: u.is_nullable,
+        type_message: u.type_message,
+    }
+}
+
+pub fn UnionSchema.optional(move u: UnionSchema) -> UnionSchema {
+    UnionSchema { is_optional: true, ..u }
+}
+
+pub fn UnionSchema.nullable(move u: UnionSchema) -> UnionSchema {
+    UnionSchema { is_nullable: true, ..u }
+}
+
+pub fn UnionSchema.type_msg(move u: UnionSchema, msg: str) -> UnionSchema {
+    UnionSchema { type_message: .Some(msg.clone()), ..u }
+}
+
 pub enum Schema {
     Str(StringSchema),
     Int(IntSchema),
@@ -102,6 +177,7 @@ pub enum Schema {
     Literal(LiteralSchema),
     Array(ArraySchema),
     Object(ObjectSchema),
+    Union(UnionSchema),
 }
 
 pub fn Schema.is_optional(s: Schema) -> bool {
@@ -113,6 +189,7 @@ pub fn Schema.is_optional(s: Schema) -> bool {
         .Literal(v) => v.is_optional,
         .Array(v) => v.is_optional,
         .Object(v) => v.is_optional,
+        .Union(v) => v.is_optional,
     }
 }
 
@@ -125,6 +202,17 @@ pub fn Schema.is_nullable(s: Schema) -> bool {
         .Literal(v) => v.is_nullable,
         .Array(v) => v.is_nullable,
         .Object(v) => v.is_nullable,
+        .Union(v) => {
+            if v.is_nullable {
+                return true
+            }
+            for variant in v.variants {
+                if variant.is_nullable() {
+                    return true
+                }
+            }
+            false
+        }
     }
 }
 
@@ -137,6 +225,7 @@ pub fn Schema.type_message(s: Schema) -> Option<str> {
         .Literal(v) => v.type_message.clone(),
         .Array(v) => v.type_message.clone(),
         .Object(v) => v.type_message.clone(),
+        .Union(v) => v.type_message.clone(),
     }
 }
 
@@ -189,5 +278,11 @@ impl IntoSchema for ArraySchema {
 impl IntoSchema for ObjectSchema {
     fn into_schema(move s: ObjectSchema) -> Schema {
         .Object(s)
+    }
+}
+
+impl IntoSchema for UnionSchema {
+    fn into_schema(move s: UnionSchema) -> Schema {
+        .Union(s)
     }
 }
