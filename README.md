@@ -1,6 +1,6 @@
 # blood-schema
 
-![Blood](https://img.shields.io/badge/blood-v0.0.25-crimson)
+![Blood](https://img.shields.io/badge/blood-v0.0.26-crimson)
 ![License](https://img.shields.io/badge/license-MIT-blue)
 ![Dependencies](https://img.shields.io/badge/dependencies-0-brightgreen)
 [![CI](https://github.com/abaciarda/blood-schema/actions/workflows/ci.yml/badge.svg)](https://github.com/abaciarda/blood-schema/actions/workflows/ci.yml)
@@ -26,7 +26,7 @@ Zero-dependency, Zod-inspired schema validation library for the **Blood** progra
 Add `blood-schema` directly from GitHub:
 
 ```sh
-blood pkg add github:abaciarda/blood-schema@v0.1.0
+blood pkg add github:abaciarda/blood-schema@v0.2.0
 ```
 
 Or declare it manually in your `package.blood`:
@@ -39,7 +39,7 @@ Package {
             name: "schema"
             source: .Git {
                 url: "https://github.com/abaciarda/blood-schema"
-                tag: "v0.1.0"
+                tag: "v0.2.0"
             }
         }
     ]

@@ -1,7 +1,7 @@
 namespace schema
 
-test "library version is 0.1.0" {
-    assert version() == "0.1.0"
+test "library version is 0.2.0" {
+    assert version() == "0.2.0"
 }
 
 test "validation result success helpers" {
