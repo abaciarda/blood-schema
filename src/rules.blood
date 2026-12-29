@@ -20,6 +20,12 @@ pub struct EmailRule {
     pub message: Option<str> = .None,
 }
 
+pub struct EnumRule {
+    pub enabled: bool = false,
+    pub values: Vec<str> = [],
+    pub message: Option<str> = .None,
+}
+
 pub fn resolve_message(custom: Option<str>, fallback: str) -> str {
     if custom is .Some(msg) {
         msg.clone()
@@ -114,6 +120,42 @@ pub fn check_string_rules(
         if !is_valid_email(s) {
             let msg = resolve_message(email.message, "Invalid email address")
             errors.push(ValidationError.new(path, .InvalidEmail, msg))
+        }
+    }
+}
+
+priv fn format_enum_message(values: Vec<str>) -> str {
+    let out: str = "Expected one of: "
+    let first = true
+    for v in values {
+        if !first {
+            out.push(", ")
+        }
+        out.push("\"")
+        out.push(v)
+        out.push("\"")
+        first = false
+    }
+    out
+}
+
+pub fn check_enum_rule(
+    s: str,
+    rule: EnumRule,
+    path: str,
+    mut errors: Vec<ValidationError>,
+) {
+    if rule.enabled {
+        let matched = for allowed in rule.values {
+            if allowed == s {
+                break true
+            }
+        } else {
+            false
+        }
+        if !matched {
+            let msg = resolve_message(rule.message, format_enum_message(rule.values))
+            errors.push(ValidationError.new(path, .InvalidEnum, msg))
         }
     }
 }

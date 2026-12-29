@@ -50,6 +50,8 @@ pub fn ArraySchema.type_msg(move a: ArraySchema, msg: str) -> ArraySchema {
 
 pub struct ObjectSchema {
     pub fields: Vec<FieldDef> = [],
+    pub is_strict: bool = false,
+    pub strict_message: Option<str> = .None,
     pub is_optional: bool = false,
     pub is_nullable: bool = false,
     pub type_message: Option<str> = .None,
@@ -64,10 +66,20 @@ pub fn ObjectSchema.field<S: IntoSchema>(
     fields.push(FieldDef { name: name.clone(), schema: s.into_schema() })
     ObjectSchema {
         fields,
+        is_strict: o.is_strict,
+        strict_message: o.strict_message,
         is_optional: o.is_optional,
         is_nullable: o.is_nullable,
         type_message: o.type_message,
     }
+}
+
+pub fn ObjectSchema.strict(move o: ObjectSchema) -> ObjectSchema {
+    ObjectSchema { is_strict: true, ..o }
+}
+
+pub fn ObjectSchema.strict_msg(move o: ObjectSchema, msg: str) -> ObjectSchema {
+    ObjectSchema { is_strict: true, strict_message: .Some(msg.clone()), ..o }
 }
 
 pub fn ObjectSchema.optional(move o: ObjectSchema) -> ObjectSchema {
@@ -87,6 +99,7 @@ pub enum Schema {
     Int(IntSchema),
     Float(FloatSchema),
     Bool(BoolSchema),
+    Literal(LiteralSchema),
     Array(ArraySchema),
     Object(ObjectSchema),
 }
@@ -97,6 +110,7 @@ pub fn Schema.is_optional(s: Schema) -> bool {
         .Int(v) => v.is_optional,
         .Float(v) => v.is_optional,
         .Bool(v) => v.is_optional,
+        .Literal(v) => v.is_optional,
         .Array(v) => v.is_optional,
         .Object(v) => v.is_optional,
     }
@@ -108,6 +122,7 @@ pub fn Schema.is_nullable(s: Schema) -> bool {
         .Int(v) => v.is_nullable,
         .Float(v) => v.is_nullable,
         .Bool(v) => v.is_nullable,
+        .Literal(v) => v.is_nullable,
         .Array(v) => v.is_nullable,
         .Object(v) => v.is_nullable,
     }
@@ -119,6 +134,7 @@ pub fn Schema.type_message(s: Schema) -> Option<str> {
         .Int(v) => v.type_message.clone(),
         .Float(v) => v.type_message.clone(),
         .Bool(v) => v.type_message.clone(),
+        .Literal(v) => v.type_message.clone(),
         .Array(v) => v.type_message.clone(),
         .Object(v) => v.type_message.clone(),
     }
@@ -155,6 +171,12 @@ impl IntoSchema for FloatSchema {
 impl IntoSchema for BoolSchema {
     fn into_schema(move s: BoolSchema) -> Schema {
         .Bool(s)
+    }
+}
+
+impl IntoSchema for LiteralSchema {
+    fn into_schema(move s: LiteralSchema) -> Schema {
+        .Literal(s)
     }
 }
 

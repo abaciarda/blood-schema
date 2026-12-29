@@ -4,6 +4,7 @@ pub struct StringSchema {
     pub min_len: Option<U64Bound> = .None,
     pub max_len: Option<U64Bound> = .None,
     pub email_rule: EmailRule = EmailRule {},
+    pub enum_rule: EnumRule = EnumRule {},
     pub is_optional: bool = false,
     pub is_nullable: bool = false,
     pub type_message: Option<str> = .None,
@@ -38,6 +39,24 @@ pub fn StringSchema.email(move s: StringSchema) -> StringSchema {
 pub fn StringSchema.email_msg(move s: StringSchema, msg: str) -> StringSchema {
     StringSchema {
         email_rule: EmailRule { enabled: true, message: .Some(msg.clone()) },
+        ..s
+    }
+}
+
+pub fn StringSchema.one_of(move s: StringSchema, move values: Vec<str>) -> StringSchema {
+    StringSchema {
+        enum_rule: EnumRule { enabled: true, values },
+        ..s
+    }
+}
+
+pub fn StringSchema.one_of_msg(
+    move s: StringSchema,
+    move values: Vec<str>,
+    msg: str,
+) -> StringSchema {
+    StringSchema {
+        enum_rule: EnumRule { enabled: true, values, message: .Some(msg.clone()) },
         ..s
     }
 }
@@ -154,4 +173,35 @@ pub fn BoolSchema.nullable(move s: BoolSchema) -> BoolSchema {
 
 pub fn BoolSchema.type_msg(move s: BoolSchema, msg: str) -> BoolSchema {
     BoolSchema { type_message: .Some(msg.clone()), ..s }
+}
+
+pub enum LiteralValue {
+    Str(str),
+    Int(i64),
+    Float(f64),
+    Bool(bool),
+}
+
+pub struct LiteralSchema {
+    pub expected: LiteralValue,
+    pub is_optional: bool = false,
+    pub is_nullable: bool = false,
+    pub type_message: Option<str> = .None,
+    pub literal_message: Option<str> = .None,
+}
+
+pub fn LiteralSchema.optional(move s: LiteralSchema) -> LiteralSchema {
+    LiteralSchema { is_optional: true, ..s }
+}
+
+pub fn LiteralSchema.nullable(move s: LiteralSchema) -> LiteralSchema {
+    LiteralSchema { is_nullable: true, ..s }
+}
+
+pub fn LiteralSchema.type_msg(move s: LiteralSchema, msg: str) -> LiteralSchema {
+    LiteralSchema { type_message: .Some(msg.clone()), ..s }
+}
+
+pub fn LiteralSchema.literal_msg(move s: LiteralSchema, msg: str) -> LiteralSchema {
+    LiteralSchema { literal_message: .Some(msg.clone()), ..s }
 }

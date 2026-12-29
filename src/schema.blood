@@ -8,6 +8,10 @@ pub fn string() -> StringSchema {
     StringSchema {}
 }
 
+pub fn enum_str(move values: Vec<str>) -> StringSchema {
+    string().one_of(move values)
+}
+
 pub fn int() -> IntSchema {
     IntSchema {}
 }
@@ -18,6 +22,22 @@ pub fn float() -> FloatSchema {
 
 pub fn bool() -> BoolSchema {
     BoolSchema {}
+}
+
+pub fn literal_str(v: str) -> LiteralSchema {
+    LiteralSchema { expected: .Str(v.clone()) }
+}
+
+pub fn literal_int(v: i64) -> LiteralSchema {
+    LiteralSchema { expected: .Int(v) }
+}
+
+pub fn literal_float(v: f64) -> LiteralSchema {
+    LiteralSchema { expected: .Float(v) }
+}
+
+pub fn literal_bool(v: bool) -> LiteralSchema {
+    LiteralSchema { expected: .Bool(v) }
 }
 
 pub fn array<S: IntoSchema>(move item: S) -> ArraySchema {
@@ -49,6 +69,10 @@ pub fn FloatSchema.validate(s: FloatSchema, raw: str) -> ValidationResult {
 }
 
 pub fn BoolSchema.validate(s: BoolSchema, raw: str) -> ValidationResult {
+    validate_json(s.clone().into_schema(), raw)
+}
+
+pub fn LiteralSchema.validate(s: LiteralSchema, raw: str) -> ValidationResult {
     validate_json(s.clone().into_schema(), raw)
 }
 

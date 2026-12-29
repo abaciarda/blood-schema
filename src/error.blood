@@ -8,6 +8,9 @@ pub enum ErrorCode {
     TooSmall,
     TooBig,
     InvalidEmail,
+    UnrecognizedKey,
+    InvalidLiteral,
+    InvalidEnum,
     Custom,
 }
 

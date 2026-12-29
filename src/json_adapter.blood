@@ -44,6 +44,7 @@ priv fn validate_node(
         .Str(ss) => {
             if node.as_str() is .Some(val) {
                 check_string_rules(val, ss.min_len, ss.max_len, ss.email_rule, path, mut errors)
+                check_enum_rule(val, ss.enum_rule, path, mut errors)
             } else {
                 let msg = resolve_message(ss.type_message, "Expected string")
                 errors.push(ValidationError.new(path, .InvalidType, msg))
@@ -71,6 +72,80 @@ priv fn validate_node(
             if !node.is_bool() {
                 let msg = resolve_message(bs.type_message, "Expected boolean")
                 errors.push(ValidationError.new(path, .InvalidType, msg))
+            }
+        }
+        .Literal(ls) => {
+            match ls.expected {
+                .Str(expected) => {
+                    if node.as_str() is .Some(val) {
+                        if val != expected {
+                            let msg = resolve_message(
+                                ls.literal_message,
+                                "Expected literal \"${expected}\"",
+                            )
+                            errors.push(ValidationError.new(path, .InvalidLiteral, msg))
+                        }
+                    } else {
+                        let msg = resolve_message(
+                            ls.type_message,
+                            "Expected string literal \"${expected}\"",
+                        )
+                        errors.push(ValidationError.new(path, .InvalidType, msg))
+                    }
+                }
+                .Int(expected) => {
+                    if node.is_number() && is_integer_raw(node.raw_bytes()) {
+                        if node.as_i64() is .Some(val) {
+                            if val != expected {
+                                let msg = resolve_message(
+                                    ls.literal_message,
+                                    "Expected literal ${expected}",
+                                )
+                                errors.push(ValidationError.new(path, .InvalidLiteral, msg))
+                            }
+                            return
+                        }
+                    }
+                    let msg = resolve_message(
+                        ls.type_message,
+                        "Expected integer literal ${expected}",
+                    )
+                    errors.push(ValidationError.new(path, .InvalidType, msg))
+                }
+                .Float(expected) => {
+                    if node.as_f64() is .Some(val) {
+                        if val != expected {
+                            let msg = resolve_message(
+                                ls.literal_message,
+                                "Expected literal ${expected}",
+                            )
+                            errors.push(ValidationError.new(path, .InvalidLiteral, msg))
+                        }
+                    } else {
+                        let msg = resolve_message(
+                            ls.type_message,
+                            "Expected number literal ${expected}",
+                        )
+                        errors.push(ValidationError.new(path, .InvalidType, msg))
+                    }
+                }
+                .Bool(expected) => {
+                    if node.as_bool() is .Some(val) {
+                        if val != expected {
+                            let msg = resolve_message(
+                                ls.literal_message,
+                                "Expected literal ${expected}",
+                            )
+                            errors.push(ValidationError.new(path, .InvalidLiteral, msg))
+                        }
+                    } else {
+                        let msg = resolve_message(
+                            ls.type_message,
+                            "Expected boolean literal ${expected}",
+                        )
+                        errors.push(ValidationError.new(path, .InvalidType, msg))
+                    }
+                }
             }
         }
         .Array(arr) => {
@@ -124,6 +199,31 @@ priv fn validate_node(
                     if !f.schema.is_optional() {
                         errors.push(ValidationError.new(child_path, .Required, "Field is required"))
                     }
+                }
+            }
+            if obj.is_strict {
+                let it = node.fields()
+                loop () {
+                    if it.next(node) is .Some(member) {
+                        let key = member.key_str()
+                        let known = for f in obj.fields {
+                            if f.name == key {
+                                break true
+                            }
+                        } else {
+                            false
+                        }
+                        if !known {
+                            let extra_path = join_field_path(path, key)
+                            let msg = resolve_message(
+                                obj.strict_message,
+                                "Unrecognized key: '${key}'",
+                            )
+                            errors.push(ValidationError.new(extra_path, .UnrecognizedKey, msg))
+                        }
+                        continue()
+                    }
+                    break
                 }
             }
         }

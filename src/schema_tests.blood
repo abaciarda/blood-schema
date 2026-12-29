@@ -294,3 +294,96 @@ test "prop array multi-error collects every invalid element" (seed: u64, mut t: 
     assert res.is_err()
     assert res.error_count() == n
 }
+
+test "strict objects reject unknown keys including nested and array elements" {
+    let permissive = object().field("key", string().min(1))
+    assert permissive.validate(r#"{"key":"x","extra":true}"#).is_ok()
+
+    let strict_obj = object().field("key", string().min(1)).strict()
+    assert strict_obj.validate(r#"{"key":"x"}"#).is_ok()
+
+    let extra_res = strict_obj.validate(r#"{"key":"x","extra":true,"other":1}"#)
+    assert extra_res.is_err()
+    assert extra_res.error_count() == 2
+    assert extra_res.errors_for_path("extra")[0].code == .UnrecognizedKey
+    assert extra_res.errors_for_path("other")[0].code == .UnrecognizedKey
+
+    // .strict() before .field() preserves strictness and collects both field and unknown-key errors
+    let strict_first = object().strict_msg("unknown field").field("key", string().min(2))
+    let combined = strict_first.validate(r#"{"key":"a","extra":1}"#)
+    assert combined.error_count() == 2
+    assert combined.errors_for_path("key")[0].code == .TooSmall
+    assert combined.errors_for_path("extra")[0].code == .UnrecognizedKey
+    assert combined.errors_for_path("extra")[0].message == "unknown field"
+
+    // Strict objects inside arrays and nested objects
+    let list_schema = array(object().field("id", int().min(1)).strict())
+    assert list_schema.validate(r#"[{"id":1},{"id":2}]"#).is_ok()
+    let arr_res = list_schema.validate(r#"[{"id":1},{"id":2,"extra":true}]"#)
+    assert arr_res.error_count() == 1
+    assert arr_res.errors_for_path("[1].extra")[0].code == .UnrecognizedKey
+
+    // Empty strict object accepts {} and rejects any key
+    let empty_strict = object().strict()
+    assert empty_strict.validate("{}").is_ok()
+    assert empty_strict.validate(r#"{"a":1}"#).errors_for_path("a")[0].code == .UnrecognizedKey
+}
+
+test "literal scalar schemas match exact values without coercion" {
+    let env_schema = object()
+        .field("version", literal_int(1))
+        .field("kind", literal_str("event"))
+        .field("active", literal_bool(true))
+        .field("scale", literal_float(1.5).optional())
+
+    assert env_schema.validate(r#"{"version":1,"kind":"event","active":true}"#).is_ok()
+    assert env_schema.validate(r#"{"version":1,"kind":"event","active":true,"scale":1.5}"#).is_ok()
+
+    // Wrong scalar values produce InvalidLiteral
+    let wrong_vals = env_schema.validate(r#"{"version":2,"kind":"Event","active":false,"scale":2.0}"#)
+    assert wrong_vals.error_count() == 4
+    assert wrong_vals.errors_for_path("version")[0].code == .InvalidLiteral
+    assert wrong_vals.errors_for_path("kind")[0].code == .InvalidLiteral
+    assert wrong_vals.errors_for_path("active")[0].code == .InvalidLiteral
+    assert wrong_vals.errors_for_path("scale")[0].code == .InvalidLiteral
+
+    // No type coercion: "1" != 1, 1 != "1", 1 != true, 1.0 != literal_int(1)
+    assert literal_int(1).validate("\"1\"").errors[0].code == .InvalidType
+    assert literal_int(1).validate("1.0").errors[0].code == .InvalidType
+    assert literal_str("1").validate("1").errors[0].code == .InvalidType
+    assert literal_bool(true).validate("1").errors[0].code == .InvalidType
+    assert literal_bool(false).validate("\"false\"").errors[0].code == .InvalidType
+
+    // Custom messages and nullable modifier
+    let custom = literal_int(1).literal_msg("must be v1").type_msg("version must be int").nullable()
+    assert custom.validate("null").is_ok()
+    assert custom.validate("2").errors[0].message == "must be v1"
+    assert custom.validate("\"1\"").errors[0].message == "version must be int"
+}
+
+test "string enum membership validates case-sensitively and reports allowed values" {
+    let status_schema = object().field("status", enum_str(["queued", "done"]))
+    assert status_schema.validate(r#"{"status":"queued"}"#).is_ok()
+    assert status_schema.validate(r#"{"status":"done"}"#).is_ok()
+
+    let wrong_case = status_schema.validate(r#"{"status":"Done"}"#)
+    assert wrong_case.error_count() == 1
+    assert wrong_case.errors_for_path("status")[0].code == .InvalidEnum
+    assert wrong_case.errors_for_path("status")[0].message.contains("\"queued\"")
+    assert wrong_case.errors_for_path("status")[0].message.contains("\"done\"")
+
+    let unknown = status_schema.validate(r#"{"status":"unknown"}"#)
+    assert unknown.error_count() == 1
+    assert unknown.errors_for_path("status")[0].code == .InvalidEnum
+
+    // Non-string values fail with InvalidType
+    assert enum_str(["queued", "done"]).validate("123").errors[0].code == .InvalidType
+
+    // Reusable fluent builder with custom message, optional, and nullable
+    let role_schema = string().one_of_msg(["admin", "user"], "invalid role").nullable()
+    assert role_schema.validate("null").is_ok()
+    assert role_schema.validate("\"admin\"").is_ok()
+    let bad_role = role_schema.validate("\"guest\"")
+    assert bad_role.errors[0].code == .InvalidEnum
+    assert bad_role.errors[0].message == "invalid role"
+}
