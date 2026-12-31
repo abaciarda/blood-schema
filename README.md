@@ -26,7 +26,7 @@ Zero-dependency, Zod-inspired schema validation library for the **Blood** progra
 Add `blood-schema` directly from GitHub:
 
 ```sh
-blood pkg add github:abaciarda/blood-schema@v0.3.1
+blood pkg add github:abaciarda/blood-schema@v0.3.2
 ```
 
 Or declare it manually in your `package.blood`:
@@ -39,7 +39,7 @@ Package {
             name: "schema"
             source: .Git {
                 url: "https://github.com/abaciarda/blood-schema"
-                tag: "v0.3.1"
+                tag: "v0.3.2"
             }
         }
     ]
@@ -157,13 +157,13 @@ Example error JSON returned by `res.to_json()`:
 
 Both [src/schema_bench.blood](src/schema_bench.blood) and [benchmarks/zod_bench.mjs](benchmarks/zod_bench.mjs) validate the exact same nested user schema (`name`, `email`, `age`, optional `bio`, nullable `nickname`, `tags[]`, nested `address { city, zip }`) against identical valid and invalid (7-error) JSON payloads, including full JSON parsing on every iteration.
 
-Measured on the same GitHub Actions `ubuntu-latest` runner ([CI run #52930151900](https://github.com/abaciarda/blood-schema/actions/runs/52930151900)):
+Measured on the same GitHub Actions `ubuntu-latest` runner ([CI run #52931482173](https://github.com/abaciarda/blood-schema/actions/runs/52931482173)):
 
 | Implementation | Runtime | Valid User | Invalid User (7 errors) | Peak RSS |
 |---|---|---|---|---|
-| **blood-schema `0.3.1`** | Blood `0.0.28` (native `-O3`, `blood bench --samples 15`) | **487.2 ns/op** median (`p95: 495.2 ns`, ~2,052,545 ops/sec) | **1,006.4 ns/op** median (`p95: 1,016.8 ns`, ~993,641 ops/sec) | 2.2 MiB |
-| **Zod `3.25.76`** | Node.js `v22.24.0` (`JSON.parse` + `safeParse`) | 2,335.2 ns/op (428,230 ops/sec) | 9,712.5 ns/op (102,960 ops/sec) | — |
-| **Speedup** | Same `ubuntu-latest` CPU | **4.8x faster** | **9.7x faster** | — |
+| **blood-schema `0.3.2`** | Blood `0.0.28` (native `-O3`, `blood bench --samples 15`) | **512.5 ns/op** median (`p95: 539.1 ns`, ~1,951,220 ops/sec) | **950.6 ns/op** median (`p95: 969.2 ns`, ~1,051,967 ops/sec) | 2.2 MiB |
+| **Zod `3.25.76`** | Node.js `v22.24.0` (`JSON.parse` + `safeParse`) | 2,463.8 ns/op (405,883 ops/sec) | 11,302.5 ns/op (88,476 ops/sec) | — |
+| **Speedup** | Same `ubuntu-latest` CPU | **4.8x faster** | **11.9x faster** | — |
 
 Run the Zod baseline locally:
 
