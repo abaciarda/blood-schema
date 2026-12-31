@@ -155,15 +155,15 @@ Example error JSON returned by `res.to_json()`:
 
 ## Benchmarks
 
-Both [src/schema_bench.blood](src/schema_bench.blood) and [benchmarks/zod_bench.mjs](benchmarks/zod_bench.mjs) validate the exact same nested user schema (`name`, `email`, `age`, optional `bio`, nullable `nickname`, `tags[]`, nested `address { city, zip }`) against identical valid and invalid (7-error) JSON payloads, including full JSON parsing on every iteration.
+Both [src/schema_bench.blood](src/schema_bench.blood) and [benchmarks/zod_bench.mjs](benchmarks/zod_bench.mjs) validate the exact same nested user schema (`name`, `email`, `age`, optional `bio`, nullable `nickname`, `tags[]`, nested `address { city, zip }`) against identical valid and invalid (7-error) JSON payloads, including full JSON parsing on every iteration, using the same **15-sample median** methodology.
 
-Measured on the same GitHub Actions `ubuntu-latest` runner ([CI run #52931482173](https://github.com/abaciarda/blood-schema/actions/runs/52931482173)):
+Measured on the same GitHub Actions `ubuntu-latest` runner ([CI run #52932958700](https://github.com/abaciarda/blood-schema/actions/runs/52932958700)):
 
 | Implementation | Runtime | Valid User | Invalid User (7 errors) | Peak RSS |
 |---|---|---|---|---|
-| **blood-schema `0.3.2`** | Blood `0.0.28` (native `-O3`, `blood bench --samples 15`) | **512.5 ns/op** median (`p95: 539.1 ns`, ~1,951,220 ops/sec) | **950.6 ns/op** median (`p95: 969.2 ns`, ~1,051,967 ops/sec) | 2.2 MiB |
-| **Zod `3.25.76`** | Node.js `v22.24.0` (`JSON.parse` + `safeParse`) | 2,463.8 ns/op (405,883 ops/sec) | 11,302.5 ns/op (88,476 ops/sec) | — |
-| **Speedup** | Same `ubuntu-latest` CPU | **4.8x faster** | **11.9x faster** | — |
+| **blood-schema `0.3.2`** | Blood `0.0.28` (native `-O3`, 15-sample median) | **540.1 ns/op** median (`p95: 794.1 ns`, ~1,851,509 ops/sec) | **1,084.6 ns/op** median (`p95: 1,095.1 ns`, ~921,999 ops/sec) | 2.2 MiB |
+| **Zod `3.25.76`** | Node.js `v22.24.0` (`JSON.parse` + `safeParse`, 15-sample median) | 3,023.7 ns/op median (`p95: 3,311.9 ns`, ~330,722 ops/sec) | 12,561.0 ns/op median (`p95: 13,544.0 ns`, ~79,611 ops/sec) | — |
+| **Speedup** | Same `ubuntu-latest` CPU | **5.6x faster** | **11.6x faster** | — |
 
 Run the Zod baseline locally:
 
