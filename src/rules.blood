@@ -237,23 +237,25 @@ pub fn check_string_rules_at(
     segments: Vec<PathSegment>,
     mut errors: Vec<ValidationError>,
 ) {
-    let len = char_count(s)
-    if min_len is .Some(bound) {
-        if len < bound.limit {
-            let msg = resolve_message(
-                bound.message,
-                "String must be at least ${bound.limit} characters",
-            )
-            push_rule_error(path, segments, .TooSmall, msg, mut errors)
+    if min_len is .Some(_) || max_len is .Some(_) {
+        let len = char_count(s)
+        if min_len is .Some(bound) {
+            if len < bound.limit {
+                let msg = resolve_message(
+                    bound.message,
+                    "String must be at least ${bound.limit} characters",
+                )
+                push_rule_error(path, segments, .TooSmall, msg, mut errors)
+            }
         }
-    }
-    if max_len is .Some(bound) {
-        if len > bound.limit {
-            let msg = resolve_message(
-                bound.message,
-                "String must be at most ${bound.limit} characters",
-            )
-            push_rule_error(path, segments, .TooBig, msg, mut errors)
+        if max_len is .Some(bound) {
+            if len > bound.limit {
+                let msg = resolve_message(
+                    bound.message,
+                    "String must be at most ${bound.limit} characters",
+                )
+                push_rule_error(path, segments, .TooBig, msg, mut errors)
+            }
         }
     }
     if email.enabled {
