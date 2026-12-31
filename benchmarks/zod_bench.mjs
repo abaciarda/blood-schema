@@ -1,4 +1,3 @@
-import { performance } from "node:perf_hooks"
 import { z } from "zod"
 
 const userSchema = z.object({
@@ -20,20 +19,26 @@ const validPayload =
 const invalidPayload =
   '{"name":"A","email":"bad","age":12,"nickname":null,"tags":["x"],"address":{"city":"L"}}'
 
-function runBench(name, fn, warmup = 10_000, iterations = 200_000) {
+function runBench(name, fn, warmup = 20_000, samples = 15, iterationsPerSample = 20_000) {
   let sink = 0
   for (let i = 0; i < warmup; i++) {
     sink += fn()
   }
-  const start = performance.now()
-  for (let i = 0; i < iterations; i++) {
-    sink += fn()
+  const timings = []
+  for (let s = 0; s < samples; s++) {
+    const start = process.hrtime.bigint()
+    for (let i = 0; i < iterationsPerSample; i++) {
+      sink += fn()
+    }
+    const elapsedNs = process.hrtime.bigint() - start
+    timings.push(Number(elapsedNs) / iterationsPerSample)
   }
-  const elapsedMs = performance.now() - start
-  const nsPerOp = (elapsedMs * 1e6) / iterations
-  const opsPerSec = Math.round((iterations / elapsedMs) * 1000)
+  timings.sort((a, b) => a - b)
+  const median = timings[Math.floor(timings.length / 2)]
+  const p95 = timings[Math.min(timings.length - 1, Math.ceil(timings.length * 0.95) - 1)]
+  const opsPerSec = Math.round(1e9 / median)
   console.log(
-    `${name}: ${opsPerSec.toLocaleString("en-US")} ops/sec (${nsPerOp.toFixed(1)} ns/op, checksum=${sink})`,
+    `${name}: median ${median.toFixed(1)} ns/op (p95: ${p95.toFixed(1)} ns, ~${opsPerSec.toLocaleString("en-US")} ops/sec, samples=${samples}, checksum=${sink})`,
   )
 }
 
