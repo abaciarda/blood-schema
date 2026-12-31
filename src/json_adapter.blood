@@ -7,6 +7,19 @@ priv fn invalid_json_result(bad: std.json.Bad, raw: str) -> ValidationResult {
     ValidationResult.from_errors(move errs)
 }
 
+// Segments are collected leaf-to-root during recursion unwind (check_*_at
+// receives an empty Vec) and reversed in place once here before formatting.
+priv fn finalize_validation_errors(move errors: Vec<ValidationError>) -> ValidationResult {
+    if errors.len() == 0 {
+        return ValidationResult.success()
+    }
+    for i in 0..errors.len() {
+        errors[i].path_segments.reverse()
+        errors[i].path = format_path(errors[i].path_segments)
+    }
+    ValidationResult.from_errors(move errors)
+}
+
 pub fn validate_json(s: Schema, raw: str) -> ValidationResult {
     let doc = try {
         std.json.Doc.parse(raw)?
@@ -20,7 +33,7 @@ pub fn validate_json(s: Schema, raw: str) -> ValidationResult {
     finalize_validation_errors(move errs)
 }
 
-pub fn validate_string_json(s: StringSchema, raw: str) -> ValidationResult {
+priv fn validate_string_json(s: StringSchema, raw: str) -> ValidationResult {
     let doc = try {
         std.json.Doc.parse(raw)?
     } catch {
@@ -41,7 +54,7 @@ pub fn validate_string_json(s: StringSchema, raw: str) -> ValidationResult {
     finalize_validation_errors(move errs)
 }
 
-pub fn validate_int_json(s: IntSchema, raw: str) -> ValidationResult {
+priv fn validate_int_json(s: IntSchema, raw: str) -> ValidationResult {
     let doc = try {
         std.json.Doc.parse(raw)?
     } catch {
@@ -62,7 +75,7 @@ pub fn validate_int_json(s: IntSchema, raw: str) -> ValidationResult {
     finalize_validation_errors(move errs)
 }
 
-pub fn validate_float_json(s: FloatSchema, raw: str) -> ValidationResult {
+priv fn validate_float_json(s: FloatSchema, raw: str) -> ValidationResult {
     let doc = try {
         std.json.Doc.parse(raw)?
     } catch {
@@ -83,7 +96,7 @@ pub fn validate_float_json(s: FloatSchema, raw: str) -> ValidationResult {
     finalize_validation_errors(move errs)
 }
 
-pub fn validate_bool_json(s: BoolSchema, raw: str) -> ValidationResult {
+priv fn validate_bool_json(s: BoolSchema, raw: str) -> ValidationResult {
     let doc = try {
         std.json.Doc.parse(raw)?
     } catch {
@@ -104,7 +117,7 @@ pub fn validate_bool_json(s: BoolSchema, raw: str) -> ValidationResult {
     finalize_validation_errors(move errs)
 }
 
-pub fn validate_literal_json(s: LiteralSchema, raw: str) -> ValidationResult {
+priv fn validate_literal_json(s: LiteralSchema, raw: str) -> ValidationResult {
     let doc = try {
         std.json.Doc.parse(raw)?
     } catch {
@@ -125,7 +138,7 @@ pub fn validate_literal_json(s: LiteralSchema, raw: str) -> ValidationResult {
     finalize_validation_errors(move errs)
 }
 
-pub fn validate_array_json(s: ArraySchema, raw: str) -> ValidationResult {
+priv fn validate_array_json(s: ArraySchema, raw: str) -> ValidationResult {
     let doc = try {
         std.json.Doc.parse(raw)?
     } catch {
@@ -146,7 +159,7 @@ pub fn validate_array_json(s: ArraySchema, raw: str) -> ValidationResult {
     finalize_validation_errors(move errs)
 }
 
-pub fn validate_object_json(s: ObjectSchema, raw: str) -> ValidationResult {
+priv fn validate_object_json(s: ObjectSchema, raw: str) -> ValidationResult {
     let doc = try {
         std.json.Doc.parse(raw)?
     } catch {
@@ -167,7 +180,7 @@ pub fn validate_object_json(s: ObjectSchema, raw: str) -> ValidationResult {
     finalize_validation_errors(move errs)
 }
 
-pub fn validate_union_json(s: UnionSchema, raw: str) -> ValidationResult {
+priv fn validate_union_json(s: UnionSchema, raw: str) -> ValidationResult {
     let doc = try {
         std.json.Doc.parse(raw)?
     } catch {
@@ -199,7 +212,7 @@ pub fn validate_union_json(s: UnionSchema, raw: str) -> ValidationResult {
     finalize_validation_errors(move errs)
 }
 
-pub fn validate_any_json(_s: AnySchema, raw: str) -> ValidationResult {
+priv fn validate_any_json(_s: AnySchema, raw: str) -> ValidationResult {
     let _doc = try {
         std.json.Doc.parse(raw)?
     } catch {
@@ -210,7 +223,7 @@ pub fn validate_any_json(_s: AnySchema, raw: str) -> ValidationResult {
     ValidationResult.success()
 }
 
-pub fn validate_null_json(s: NullSchema, raw: str) -> ValidationResult {
+priv fn validate_null_json(s: NullSchema, raw: str) -> ValidationResult {
     let doc = try {
         std.json.Doc.parse(raw)?
     } catch {
@@ -227,7 +240,7 @@ pub fn validate_null_json(s: NullSchema, raw: str) -> ValidationResult {
     finalize_validation_errors(move errs)
 }
 
-pub fn validate_never_json(s: NeverSchema, raw: str) -> ValidationResult {
+priv fn validate_never_json(s: NeverSchema, raw: str) -> ValidationResult {
     let doc = try {
         std.json.Doc.parse(raw)?
     } catch {
@@ -240,7 +253,7 @@ pub fn validate_never_json(s: NeverSchema, raw: str) -> ValidationResult {
     finalize_validation_errors(move errs)
 }
 
-pub fn validate_record_json(s: RecordSchema, raw: str) -> ValidationResult {
+priv fn validate_record_json(s: RecordSchema, raw: str) -> ValidationResult {
     let doc = try {
         std.json.Doc.parse(raw)?
     } catch {
@@ -261,7 +274,7 @@ pub fn validate_record_json(s: RecordSchema, raw: str) -> ValidationResult {
     finalize_validation_errors(move errs)
 }
 
-pub fn validate_tuple_json(s: TupleSchema, raw: str) -> ValidationResult {
+priv fn validate_tuple_json(s: TupleSchema, raw: str) -> ValidationResult {
     let doc = try {
         std.json.Doc.parse(raw)?
     } catch {

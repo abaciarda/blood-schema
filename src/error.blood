@@ -77,38 +77,6 @@ pub fn format_path(segments: Vec<PathSegment>) -> str {
     out
 }
 
-priv fn reverse_segments(segments: Vec<PathSegment>) -> Vec<PathSegment> {
-    let rev: Vec<PathSegment> = []
-    let i: u64 = segments.len()
-    loop () {
-        if i == 0 {
-            break
-        }
-        i -= 1
-        rev.push(segments[i].clone())
-        continue()
-    }
-    rev
-}
-
-pub fn finalize_validation_errors(move errors: Vec<ValidationError>) -> ValidationResult {
-    if errors.len() == 0 {
-        return ValidationResult.success()
-    }
-    let out: Vec<ValidationError> = []
-    for err in errors {
-        let segs = reverse_segments(err.path_segments)
-        let path = format_path(segs)
-        out.push(ValidationError {
-            path,
-            path_segments: segs,
-            code: err.code,
-            message: err.message.clone(),
-        })
-    }
-    ValidationResult { ok: false, errors: out }
-}
-
 @derive(Eq, Show, std.Json)
 pub struct ValidationResult {
     pub ok: bool,

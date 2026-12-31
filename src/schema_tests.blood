@@ -695,3 +695,48 @@ test "string refine, uuid, and UTC ISO datetime validate formats accurately" {
     assert ts.validate("\"2024-02-29T12:30:00.1aZ\"").errors[0].code == .InvalidFormat
     assert string().datetime_msg("bad ts").validate("\"nope\"").errors[0].message == "bad ts"
 }
+
+test "root-level null handling across all schema types" {
+    // Non-nullable schemas reject root null with default and custom type_msg
+    assert string().validate("null").errors[0].code == .InvalidType
+    assert string().validate("null").errors[0].message == "Expected non-null value, got null"
+    assert string().type_msg("str no null").validate("null").errors[0].message == "str no null"
+    assert string().nullable().validate("null").is_ok()
+
+    assert int().validate("null").errors[0].code == .InvalidType
+    assert int().type_msg("int no null").validate("null").errors[0].message == "int no null"
+    assert int().nullable().validate("null").is_ok()
+
+    assert float().validate("null").errors[0].code == .InvalidType
+    assert float().type_msg("float no null").validate("null").errors[0].message == "float no null"
+    assert float().nullable().validate("null").is_ok()
+
+    assert bool().validate("null").errors[0].code == .InvalidType
+    assert bool().type_msg("bool no null").validate("null").errors[0].message == "bool no null"
+    assert bool().nullable().validate("null").is_ok()
+
+    assert literal_str("ok").validate("null").errors[0].code == .InvalidType
+    assert literal_str("ok").type_msg("lit no null").validate("null").errors[0].message == "lit no null"
+    assert literal_str("ok").nullable().validate("null").is_ok()
+
+    assert array(int()).validate("null").errors[0].code == .InvalidType
+    assert array(int()).type_msg("arr no null").validate("null").errors[0].message == "arr no null"
+    assert array(int()).nullable().validate("null").is_ok()
+
+    assert object().field("a", int()).validate("null").errors[0].code == .InvalidType
+    assert object().field("a", int()).type_msg("obj no null").validate("null").errors[0].message == "obj no null"
+    assert object().field("a", int()).nullable().validate("null").is_ok()
+
+    assert union().or(int()).or(string()).validate("null").errors[0].code == .InvalidType
+    assert union().or(int()).or(string()).type_msg("union no null").validate("null").errors[0].message == "union no null"
+    assert union().or(int()).or(string()).nullable().validate("null").is_ok()
+    assert union().or(int()).or(string().nullable()).validate("null").is_ok()
+
+    assert record(string(), int()).validate("null").errors[0].code == .InvalidType
+    assert record(string(), int()).type_msg("rec no null").validate("null").errors[0].message == "rec no null"
+    assert record(string(), int()).nullable().validate("null").is_ok()
+
+    assert tuple().item(int()).validate("null").errors[0].code == .InvalidType
+    assert tuple().item(int()).type_msg("tup no null").validate("null").errors[0].message == "tup no null"
+    assert tuple().item(int()).nullable().validate("null").is_ok()
+}
