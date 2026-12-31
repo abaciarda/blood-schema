@@ -16,6 +16,19 @@ priv fn bench_user_schema() -> ObjectSchema {
         )
 }
 
+pub fn bench_parse_only_valid_user(mut b: std.perf.Bencher) -> u64 {
+    let s = any()
+    let payload = r#"{"name":"Alice","email":"alice@example.com","age":25,"nickname":null,"tags":["blood","schema"],"address":{"city":"London","zip":"SW1A1"}}"#
+    let acc: u64 = 0
+    while b.step() {
+        let res = s.validate(payload)
+        if res.is_ok() {
+            acc = acc.wrapping_add(1)
+        }
+    }
+    acc
+}
+
 pub fn bench_validate_valid_user(mut b: std.perf.Bencher) -> u64 {
     let s = bench_user_schema()
     let payload = r#"{"name":"Alice","email":"alice@example.com","age":25,"nickname":null,"tags":["blood","schema"],"address":{"city":"London","zip":"SW1A1"}}"#

@@ -54,53 +54,56 @@ pub fn resolve_message(custom: Option<str>, fallback: str) -> str {
     }
 }
 
-pub fn char_count(s: str) -> u64 {
-    let count: u64 = 0
-    for _ in s.chars() {
-        count += 1
+pub fn resolve_message_move(custom: Option<str>, move fallback: str) -> str {
+    if custom is .Some(msg) {
+        msg.clone()
+    } else {
+        fallback
     }
-    count
+}
+
+pub fn char_count(s: str) -> u64 {
+    std.text.char_count(s)
 }
 
 pub fn is_valid_email(s: str) -> bool {
-    let n = s.len()
+    let bytes: [u8] = s
+    let n = bytes.len()
     if n < 5 {
         return false
     }
     let at_index: u64 = 0
     let at_count: u64 = 0
+    let last_dot: u64 = 0
+    let has_dot = false
     let prev: u8 = 0
     for i in 0..n {
-        let b = s.byte(i)
+        let b = bytes[i]
         if b == ' ' || b == '\t' || b == '\n' || b == '\r' {
             return false
         }
         if b == '@' {
             at_count += 1
             at_index = i
-        }
-        if b == '.' && prev == '.' {
-            return false
+        } else if b == '.' {
+            if prev == '.' {
+                return false
+            }
+            if at_count == 1 {
+                last_dot = i
+                has_dot = true
+            }
         }
         prev = b
     }
     if at_count != 1 || at_index == 0 || at_index + 1 >= n {
         return false
     }
-    if s.byte(0) == '.' || s.byte(at_index - 1) == '.' {
+    if bytes[0] == '.' || bytes[at_index - 1] == '.' {
         return false
     }
-    let domain_start = at_index + 1
-    if s.byte(domain_start) == '.' || s.byte(n - 1) == '.' {
+    if bytes[at_index + 1] == '.' || bytes[n - 1] == '.' {
         return false
-    }
-    let last_dot: u64 = 0
-    let has_dot = false
-    for i in domain_start..n {
-        if s.byte(i) == '.' {
-            last_dot = i
-            has_dot = true
-        }
     }
     if !has_dot {
         return false
@@ -241,42 +244,52 @@ pub fn check_string_rules_at(
         let len = char_count(s)
         if min_len is .Some(bound) {
             if len < bound.limit {
-                let msg = resolve_message(
+                let msg = resolve_message_move(
                     bound.message,
                     "String must be at least ${bound.limit} characters",
                 )
-                push_rule_error(path, segments, .TooSmall, msg, mut errors)
+                push_rule_error_move(path, segments, .TooSmall, move msg, mut errors)
             }
         }
         if max_len is .Some(bound) {
             if len > bound.limit {
-                let msg = resolve_message(
+                let msg = resolve_message_move(
                     bound.message,
                     "String must be at most ${bound.limit} characters",
                 )
-                push_rule_error(path, segments, .TooBig, msg, mut errors)
+                push_rule_error_move(path, segments, .TooBig, move msg, mut errors)
             }
         }
     }
     if email.enabled {
         if !is_valid_email(s) {
-            let msg = resolve_message(email.message, "Invalid email address")
-            push_rule_error(path, segments, .InvalidEmail, msg, mut errors)
+            let msg = resolve_message_move(email.message, "Invalid email address")
+            push_rule_error_move(path, segments, .InvalidEmail, move msg, mut errors)
         }
     }
 }
 
-priv fn push_rule_error(
+priv fn push_rule_error_move(
     path: str,
     segments: Vec<PathSegment>,
     code: ErrorCode,
-    msg: str,
+    move msg: str,
     mut errors: Vec<ValidationError>,
 ) {
     if segments.len() > 0 {
-        errors.push(ValidationError.with_segments(segments.clone(), code, msg))
+        errors.push(ValidationError {
+            path: format_path(segments),
+            path_segments: segments.clone(),
+            code,
+            message: msg,
+        })
     } else {
-        errors.push(ValidationError.new(path, code, msg))
+        errors.push(ValidationError {
+            path: path.clone(),
+            path_segments: [],
+            code,
+            message: msg,
+        })
     }
 }
 
@@ -321,8 +334,8 @@ pub fn check_enum_rule_at(
             false
         }
         if !matched {
-            let msg = resolve_message(rule.message, format_enum_message(rule.values))
-            push_rule_error(path, segments, .InvalidEnum, msg, mut errors)
+            let msg = resolve_message_move(rule.message, format_enum_message(rule.values))
+            push_rule_error_move(path, segments, .InvalidEnum, move msg, mut errors)
         }
     }
 }
@@ -338,20 +351,20 @@ pub fn check_string_extra_rules_at(
 ) {
     if uuid_rule.enabled {
         if !is_valid_uuid(s) {
-            let msg = resolve_message(uuid_rule.message, "Invalid UUID")
-            push_rule_error(path, segments, .InvalidFormat, msg, mut errors)
+            let msg = resolve_message_move(uuid_rule.message, "Invalid UUID")
+            push_rule_error_move(path, segments, .InvalidFormat, move msg, mut errors)
         }
     }
     if datetime_rule.enabled {
         if !is_valid_utc_datetime(s) {
-            let msg = resolve_message(datetime_rule.message, "Invalid UTC ISO datetime")
-            push_rule_error(path, segments, .InvalidFormat, msg, mut errors)
+            let msg = resolve_message_move(datetime_rule.message, "Invalid UTC ISO datetime")
+            push_rule_error_move(path, segments, .InvalidFormat, move msg, mut errors)
         }
     }
     for r in refinements {
         let pred = r.check
         if !pred(s) {
-            push_rule_error(path, segments, .Custom, r.message, mut errors)
+            push_rule_error_move(path, segments, .Custom, r.message.clone(), mut errors)
         }
     }
 }
@@ -377,14 +390,14 @@ pub fn check_int_rules_at(
 ) {
     if min_val is .Some(bound) {
         if v < bound.limit {
-            let msg = resolve_message(bound.message, "Integer must be at least ${bound.limit}")
-            push_rule_error(path, segments, .TooSmall, msg, mut errors)
+            let msg = resolve_message_move(bound.message, "Integer must be at least ${bound.limit}")
+            push_rule_error_move(path, segments, .TooSmall, move msg, mut errors)
         }
     }
     if max_val is .Some(bound) {
         if v > bound.limit {
-            let msg = resolve_message(bound.message, "Integer must be at most ${bound.limit}")
-            push_rule_error(path, segments, .TooBig, msg, mut errors)
+            let msg = resolve_message_move(bound.message, "Integer must be at most ${bound.limit}")
+            push_rule_error_move(path, segments, .TooBig, move msg, mut errors)
         }
     }
 }
@@ -398,18 +411,18 @@ pub fn check_safe_int_rule_at(
 ) {
     if rule.enabled {
         if v < -9007199254740991 {
-            let msg = resolve_message(
+            let msg = resolve_message_move(
                 rule.message,
                 "Integer must be within safe range [-9007199254740991, 9007199254740991]",
             )
-            push_rule_error(path, segments, .TooSmall, msg, mut errors)
+            push_rule_error_move(path, segments, .TooSmall, move msg, mut errors)
         }
         if v > 9007199254740991 {
-            let msg = resolve_message(
+            let msg = resolve_message_move(
                 rule.message,
                 "Integer must be within safe range [-9007199254740991, 9007199254740991]",
             )
-            push_rule_error(path, segments, .TooBig, msg, mut errors)
+            push_rule_error_move(path, segments, .TooBig, move msg, mut errors)
         }
     }
 }
@@ -435,14 +448,14 @@ pub fn check_float_rules_at(
 ) {
     if min_val is .Some(bound) {
         if v < bound.limit {
-            let msg = resolve_message(bound.message, "Number must be at least ${bound.limit}")
-            push_rule_error(path, segments, .TooSmall, msg, mut errors)
+            let msg = resolve_message_move(bound.message, "Number must be at least ${bound.limit}")
+            push_rule_error_move(path, segments, .TooSmall, move msg, mut errors)
         }
     }
     if max_val is .Some(bound) {
         if v > bound.limit {
-            let msg = resolve_message(bound.message, "Number must be at most ${bound.limit}")
-            push_rule_error(path, segments, .TooBig, msg, mut errors)
+            let msg = resolve_message_move(bound.message, "Number must be at most ${bound.limit}")
+            push_rule_error_move(path, segments, .TooBig, move msg, mut errors)
         }
     }
 }

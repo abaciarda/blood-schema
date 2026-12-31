@@ -45,7 +45,7 @@ priv fn validate_string_json(s: StringSchema, raw: str) -> ValidationResult {
     let root = doc.root()
     if root.is_null() {
         if !s.is_nullable {
-            let msg = resolve_message(s.type_message, "Expected non-null value, got null")
+            let msg = resolve_message_move(s.type_message, "Expected non-null value, got null")
             push_leaf_error(.InvalidType, msg, mut errs)
         }
     } else {
@@ -66,7 +66,7 @@ priv fn validate_int_json(s: IntSchema, raw: str) -> ValidationResult {
     let root = doc.root()
     if root.is_null() {
         if !s.is_nullable {
-            let msg = resolve_message(s.type_message, "Expected non-null value, got null")
+            let msg = resolve_message_move(s.type_message, "Expected non-null value, got null")
             push_leaf_error(.InvalidType, msg, mut errs)
         }
     } else {
@@ -87,7 +87,7 @@ priv fn validate_float_json(s: FloatSchema, raw: str) -> ValidationResult {
     let root = doc.root()
     if root.is_null() {
         if !s.is_nullable {
-            let msg = resolve_message(s.type_message, "Expected non-null value, got null")
+            let msg = resolve_message_move(s.type_message, "Expected non-null value, got null")
             push_leaf_error(.InvalidType, msg, mut errs)
         }
     } else {
@@ -108,7 +108,7 @@ priv fn validate_bool_json(s: BoolSchema, raw: str) -> ValidationResult {
     let root = doc.root()
     if root.is_null() {
         if !s.is_nullable {
-            let msg = resolve_message(s.type_message, "Expected non-null value, got null")
+            let msg = resolve_message_move(s.type_message, "Expected non-null value, got null")
             push_leaf_error(.InvalidType, msg, mut errs)
         }
     } else {
@@ -129,7 +129,7 @@ priv fn validate_literal_json(s: LiteralSchema, raw: str) -> ValidationResult {
     let root = doc.root()
     if root.is_null() {
         if !s.is_nullable {
-            let msg = resolve_message(s.type_message, "Expected non-null value, got null")
+            let msg = resolve_message_move(s.type_message, "Expected non-null value, got null")
             push_leaf_error(.InvalidType, msg, mut errs)
         }
     } else {
@@ -150,7 +150,7 @@ priv fn validate_array_json(s: ArraySchema, raw: str) -> ValidationResult {
     let root = doc.root()
     if root.is_null() {
         if !s.is_nullable {
-            let msg = resolve_message(s.type_message, "Expected non-null value, got null")
+            let msg = resolve_message_move(s.type_message, "Expected non-null value, got null")
             push_leaf_error(.InvalidType, msg, mut errs)
         }
     } else {
@@ -171,7 +171,7 @@ priv fn validate_object_json(s: ObjectSchema, raw: str) -> ValidationResult {
     let root = doc.root()
     if root.is_null() {
         if !s.is_nullable {
-            let msg = resolve_message(s.type_message, "Expected non-null value, got null")
+            let msg = resolve_message_move(s.type_message, "Expected non-null value, got null")
             push_leaf_error(.InvalidType, msg, mut errs)
         }
     } else {
@@ -203,7 +203,7 @@ priv fn validate_union_json(s: UnionSchema, raw: str) -> ValidationResult {
             }
         }
         if !nullable {
-            let msg = resolve_message(s.type_message, "Expected non-null value, got null")
+            let msg = resolve_message_move(s.type_message, "Expected non-null value, got null")
             push_leaf_error(.InvalidType, msg, mut errs)
         }
     } else {
@@ -265,7 +265,7 @@ priv fn validate_record_json(s: RecordSchema, raw: str) -> ValidationResult {
     let root = doc.root()
     if root.is_null() {
         if !s.is_nullable {
-            let msg = resolve_message(s.type_message, "Expected non-null value, got null")
+            let msg = resolve_message_move(s.type_message, "Expected non-null value, got null")
             push_leaf_error(.InvalidType, msg, mut errs)
         }
     } else {
@@ -286,7 +286,7 @@ priv fn validate_tuple_json(s: TupleSchema, raw: str) -> ValidationResult {
     let root = doc.root()
     if root.is_null() {
         if !s.is_nullable {
-            let msg = resolve_message(s.type_message, "Expected non-null value, got null")
+            let msg = resolve_message_move(s.type_message, "Expected non-null value, got null")
             push_leaf_error(.InvalidType, msg, mut errs)
         }
     } else {
@@ -306,21 +306,21 @@ priv fn is_integer_raw(raw: [u8]) -> bool {
 
 priv fn push_leaf_error(
     code: ErrorCode,
-    msg: str,
+    move msg: str,
     mut errors: Vec<ValidationError>,
 ) {
     errors.push(ValidationError {
         path: "",
         path_segments: [],
         code,
-        message: msg.clone(),
+        message: msg,
     })
 }
 
 priv fn push_key_error(
     key: str,
     code: ErrorCode,
-    msg: str,
+    move msg: str,
     mut errors: Vec<ValidationError>,
 ) {
     let segs: Vec<PathSegment> = []
@@ -329,14 +329,14 @@ priv fn push_key_error(
         path: "",
         path_segments: segs,
         code,
-        message: msg.clone(),
+        message: msg,
     })
 }
 
 priv fn push_index_error(
     idx: u64,
     code: ErrorCode,
-    msg: str,
+    move msg: str,
     mut errors: Vec<ValidationError>,
 ) {
     let segs: Vec<PathSegment> = []
@@ -345,7 +345,7 @@ priv fn push_index_error(
         path: "",
         path_segments: segs,
         code,
-        message: msg.clone(),
+        message: msg,
     })
 }
 
@@ -376,6 +376,20 @@ priv fn validate_string_node(
     node: std.json.DocNode,
     mut errors: Vec<ValidationError>,
 ) {
+    let has_rules = ss.min_len is .Some(_)
+        || ss.max_len is .Some(_)
+        || ss.email_rule.enabled
+        || ss.enum_rule.enabled
+        || ss.uuid_rule.enabled
+        || ss.datetime_rule.enabled
+        || ss.refinements.len() > 0
+    if !has_rules {
+        if !node.is_str() {
+            let msg = resolve_message_move(ss.type_message, "Expected string")
+            push_leaf_error(.InvalidType, move msg, mut errors)
+        }
+        return
+    }
     if node.as_str() is .Some(val) {
         let empty: Vec<PathSegment> = []
         if ss.min_len is .Some(_) || ss.max_len is .Some(_) || ss.email_rule.enabled {
@@ -396,8 +410,8 @@ priv fn validate_string_node(
             )
         }
     } else {
-        let msg = resolve_message(ss.type_message, "Expected string")
-        push_leaf_error(.InvalidType, msg, mut errors)
+        let msg = resolve_message_move(ss.type_message, "Expected string")
+        push_leaf_error(.InvalidType, move msg, mut errors)
     }
 }
 
@@ -433,8 +447,8 @@ priv fn validate_int_node(
             }
         }
     }
-    let msg = resolve_message(is.type_message, "Expected integer")
-    push_leaf_error(.InvalidType, msg, mut errors)
+    let msg = resolve_message_move(is.type_message, "Expected integer")
+    push_leaf_error(.InvalidType, move msg, mut errors)
 }
 
 priv fn validate_float_node(
@@ -448,8 +462,8 @@ priv fn validate_float_node(
             check_float_rules_at(val, fs.min_val, fs.max_val, "", empty, mut errors)
         }
     } else {
-        let msg = resolve_message(fs.type_message, "Expected number")
-        push_leaf_error(.InvalidType, msg, mut errors)
+        let msg = resolve_message_move(fs.type_message, "Expected number")
+        push_leaf_error(.InvalidType, move msg, mut errors)
     }
 }
 
@@ -459,8 +473,8 @@ priv fn validate_bool_node(
     mut errors: Vec<ValidationError>,
 ) {
     if !node.is_bool() {
-        let msg = resolve_message(bs.type_message, "Expected boolean")
-        push_leaf_error(.InvalidType, msg, mut errors)
+        let msg = resolve_message_move(bs.type_message, "Expected boolean")
+        push_leaf_error(.InvalidType, move msg, mut errors)
     }
 }
 
@@ -473,71 +487,71 @@ priv fn validate_literal_node(
         .Str(expected) => {
             if node.as_str() is .Some(val) {
                 if val != expected {
-                    let msg = resolve_message(
+                    let msg = resolve_message_move(
                         ls.literal_message,
                         "Expected literal \"${expected}\"",
                     )
-                    push_leaf_error(.InvalidLiteral, msg, mut errors)
+                    push_leaf_error(.InvalidLiteral, move msg, mut errors)
                 }
             } else {
-                let msg = resolve_message(
+                let msg = resolve_message_move(
                     ls.type_message,
                     "Expected string literal \"${expected}\"",
                 )
-                push_leaf_error(.InvalidType, msg, mut errors)
+                push_leaf_error(.InvalidType, move msg, mut errors)
             }
         }
         .Int(expected) => {
             if node.is_number() && is_integer_raw(node.raw_bytes()) {
                 if node.as_i64() is .Some(val) {
                     if val != expected {
-                        let msg = resolve_message(
+                        let msg = resolve_message_move(
                             ls.literal_message,
                             "Expected literal ${expected}",
                         )
-                        push_leaf_error(.InvalidLiteral, msg, mut errors)
+                        push_leaf_error(.InvalidLiteral, move msg, mut errors)
                     }
                     return
                 }
             }
-            let msg = resolve_message(
+            let msg = resolve_message_move(
                 ls.type_message,
                 "Expected integer literal ${expected}",
             )
-            push_leaf_error(.InvalidType, msg, mut errors)
+            push_leaf_error(.InvalidType, move msg, mut errors)
         }
         .Float(expected) => {
             if node.as_f64() is .Some(val) {
                 if val != expected {
-                    let msg = resolve_message(
+                    let msg = resolve_message_move(
                         ls.literal_message,
                         "Expected literal ${expected}",
                     )
-                    push_leaf_error(.InvalidLiteral, msg, mut errors)
+                    push_leaf_error(.InvalidLiteral, move msg, mut errors)
                 }
             } else {
-                let msg = resolve_message(
+                let msg = resolve_message_move(
                     ls.type_message,
                     "Expected number literal ${expected}",
                 )
-                push_leaf_error(.InvalidType, msg, mut errors)
+                push_leaf_error(.InvalidType, move msg, mut errors)
             }
         }
         .Bool(expected) => {
             if node.as_bool() is .Some(val) {
                 if val != expected {
-                    let msg = resolve_message(
+                    let msg = resolve_message_move(
                         ls.literal_message,
                         "Expected literal ${expected}",
                     )
-                    push_leaf_error(.InvalidLiteral, msg, mut errors)
+                    push_leaf_error(.InvalidLiteral, move msg, mut errors)
                 }
             } else {
-                let msg = resolve_message(
+                let msg = resolve_message_move(
                     ls.type_message,
                     "Expected boolean literal ${expected}",
                 )
-                push_leaf_error(.InvalidType, msg, mut errors)
+                push_leaf_error(.InvalidType, move msg, mut errors)
             }
         }
     }
@@ -549,27 +563,27 @@ priv fn validate_array_node(
     mut errors: Vec<ValidationError>,
 ) {
     if !node.is_array() {
-        let msg = resolve_message(arr.type_message, "Expected array")
-        push_leaf_error(.InvalidType, msg, mut errors)
+        let msg = resolve_message_move(arr.type_message, "Expected array")
+        push_leaf_error(.InvalidType, move msg, mut errors)
         return
     }
     let len = node.len()
     if arr.min_len is .Some(bound) {
         if len < bound.limit {
-            let msg = resolve_message(
+            let msg = resolve_message_move(
                 bound.message,
                 "Array must contain at least ${bound.limit} items",
             )
-            push_leaf_error(.TooSmall, msg, mut errors)
+            push_leaf_error(.TooSmall, move msg, mut errors)
         }
     }
     if arr.max_len is .Some(bound) {
         if len > bound.limit {
-            let msg = resolve_message(
+            let msg = resolve_message_move(
                 bound.message,
                 "Array must contain at most ${bound.limit} items",
             )
-            push_leaf_error(.TooBig, msg, mut errors)
+            push_leaf_error(.TooBig, move msg, mut errors)
         }
     }
     let it = node.elems()
@@ -594,8 +608,8 @@ priv fn validate_object_node(
     mut errors: Vec<ValidationError>,
 ) {
     if !node.is_object() {
-        let msg = resolve_message(obj.type_message, "Expected object")
-        push_leaf_error(.InvalidType, msg, mut errors)
+        let msg = resolve_message_move(obj.type_message, "Expected object")
+        push_leaf_error(.InvalidType, move msg, mut errors)
         return
     }
     for f in obj.fields {
@@ -615,20 +629,20 @@ priv fn validate_object_node(
         let it = node.fields()
         loop () {
             if it.next(node) is .Some(member) {
-                let key = member.key_str()
                 let known = for f in obj.fields {
-                    if f.name == key {
+                    if member.key_eq(f.name) {
                         break true
                     }
                 } else {
                     false
                 }
                 if !known {
-                    let msg = resolve_message(
+                    let key = member.key_str()
+                    let msg = resolve_message_move(
                         obj.strict_message,
                         "Unrecognized key: '${key}'",
                     )
-                    push_key_error(key, .UnrecognizedKey, msg, mut errors)
+                    push_key_error(key, .UnrecognizedKey, move msg, mut errors)
                 }
                 continue()
             }
@@ -639,9 +653,9 @@ priv fn validate_object_node(
         let pred = r.check
         if !pred(node) {
             if r.field is .Some(target_field) {
-                push_key_error(target_field, .Custom, r.message, mut errors)
+                push_key_error(target_field, .Custom, r.message.clone(), mut errors)
             } else {
-                push_leaf_error(.Custom, r.message, mut errors)
+                push_leaf_error(.Custom, r.message.clone(), mut errors)
             }
         }
     }
@@ -659,8 +673,8 @@ priv fn validate_union_node(
             return
         }
     }
-    let msg = resolve_message(u.type_message, "Value did not match any union variant")
-    push_leaf_error(.InvalidUnion, msg, mut errors)
+    let msg = resolve_message_move(u.type_message, "Value did not match any union variant")
+    push_leaf_error(.InvalidUnion, move msg, mut errors)
 }
 
 priv fn validate_null_node(
@@ -668,8 +682,8 @@ priv fn validate_null_node(
     _node: std.json.DocNode,
     mut errors: Vec<ValidationError>,
 ) {
-    let msg = resolve_message(ns.type_message, "Expected null")
-    push_leaf_error(.InvalidType, msg, mut errors)
+    let msg = resolve_message_move(ns.type_message, "Expected null")
+    push_leaf_error(.InvalidType, move msg, mut errors)
 }
 
 priv fn validate_never_node(
@@ -677,8 +691,8 @@ priv fn validate_never_node(
     _node: std.json.DocNode,
     mut errors: Vec<ValidationError>,
 ) {
-    let msg = resolve_message(ns.type_message, "Value is not allowed")
-    push_leaf_error(.InvalidType, msg, mut errors)
+    let msg = resolve_message_move(ns.type_message, "Value is not allowed")
+    push_leaf_error(.InvalidType, move msg, mut errors)
 }
 
 priv fn validate_tuple_node(
@@ -687,8 +701,8 @@ priv fn validate_tuple_node(
     mut errors: Vec<ValidationError>,
 ) {
     if !node.is_array() {
-        let msg = resolve_message(tup.type_message, "Expected array")
-        push_leaf_error(.InvalidType, msg, mut errors)
+        let msg = resolve_message_move(tup.type_message, "Expected array")
+        push_leaf_error(.InvalidType, move msg, mut errors)
         return
     }
     let expected_len = tup.items.len()
@@ -733,8 +747,8 @@ priv fn validate_record_node(
     mut errors: Vec<ValidationError>,
 ) {
     if !node.is_object() {
-        let msg = resolve_message(rec.type_message, "Expected object")
-        push_leaf_error(.InvalidType, msg, mut errors)
+        let msg = resolve_message_move(rec.type_message, "Expected object")
+        push_leaf_error(.InvalidType, move msg, mut errors)
         return
     }
     let it = node.fields()
@@ -769,7 +783,7 @@ priv fn validate_record_node(
                 )
             }
             for ke in key_errs {
-                push_key_error(key, .InvalidKey, ke.message, mut errors)
+                push_key_error(key, .InvalidKey, ke.message.clone(), mut errors)
             }
             let start = errors.len()
             validate_node(rec.value.view(), member.value, mut errors)
@@ -791,8 +805,8 @@ priv fn validate_node(
         if s.is_nullable() {
             return
         }
-        let msg = resolve_message(s.type_message(), "Expected non-null value, got null")
-        push_leaf_error(.InvalidType, msg, mut errors)
+        let msg = resolve_message_move(s.type_message(), "Expected non-null value, got null")
+        push_leaf_error(.InvalidType, move msg, mut errors)
         return
     }
     match s {
