@@ -1,6 +1,6 @@
 # blood-schema
 
-![Blood](https://img.shields.io/badge/blood-v0.0.26-crimson)
+![Blood](https://img.shields.io/badge/blood-v0.0.28-crimson)
 ![License](https://img.shields.io/badge/license-MIT-blue)
 ![Dependencies](https://img.shields.io/badge/dependencies-0-brightgreen)
 [![CI](https://github.com/abaciarda/blood-schema/actions/workflows/ci.yml/badge.svg)](https://github.com/abaciarda/blood-schema/actions/workflows/ci.yml)
